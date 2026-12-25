@@ -1,0 +1,90 @@
+# Attention kernel landscape for kevolve
+
+Last reviewed: 2026-12-25.
+
+This note separates model topology, execution algorithm, and KV-cache layout.
+Those dimensions are often described as alternatives even though many can be
+combined. No performance claims below are measurements from kevolve.
+
+## What should be evolved on an RTX 4070 Super
+
+The target is an Ada GPU (`sm_89`). The most useful first attention work is:
+
+1. An exact, dense FP16/BF16 forward kernel using online softmax and tiled Q/K/V.
+2. The same execution strategy across MHA, GQA, and MQA by varying the ratio of
+   query heads to KV heads.
+3. Separate prefill and autoregressive-decode workloads. Prefill is usually more
+   compute-heavy; decode repeatedly streams a growing KV cache and needs a
+   different work partition.
+4. Causal and non-causal modes, head dimensions 64 and 128, sequence-length
+   boundaries, and both contiguous and eventually paged KV layouts.
+
+FlashAttention-2 is the appropriate strong reference for Ada: its official CUDA
+implementation supports Ampere, Ada, and Hopper, FP16/BF16, and head dimensions
+up to 256. FlashAttention-3 primarily exploits Hopper features such as TMA and
+asynchronous warp specialization. FlashAttention-4 advances the design for
+Hopper/Blackwell and is not an Ada implementation target.
+
+## Independent design dimensions
+
+| Dimension | Choices | Meaning for kevolve |
+| --- | --- | --- |
+| KV-head topology | MHA, GQA, MQA | MHA has one KV head per query head; GQA shares each KV head across a group; MQA shares one KV head across all query heads. |
+| Dense execution | materialized attention, memory-efficient attention, FlashAttention-style online softmax | These preserve exact dense-attention semantics within numerical tolerance but differ in IO and tiling. |
+| Phase | prefill, decode | Must be benchmarked independently; their shapes and bottlenecks differ. |
+| KV storage | contiguous, paged, quantized | Storage and scheduling choice, especially important for serving and decode. |
+| Mask | full, causal, sliding-window, block-sparse | Fixed masks can preserve a defined workload; learned/dynamic sparsity changes model semantics. |
+| Sequence layout | fixed, variable-length/ragged | Changes indexing and load balancing, not the attention definition. |
+
+GQA and MQA are therefore not competitors to FlashAttention. A kernel can be a
+FlashAttention-style GQA or MQA kernel. The initial CUDA candidate expresses all
+three topologies with `num_query_heads` and `num_kv_heads`.
+
+## Other important approaches
+
+- **PagedAttention** manages fragmented, dynamically growing KV caches and
+  enables cache sharing. It belongs in a decode/serving workload after a
+  contiguous-cache baseline.
+- **FlashInfer-style kernels** specialize prefill, decode, paged KV, GQA, and
+  load-balanced batching. They are valuable serving references, but their
+  scheduling surface is larger than a first single-kernel workload.
+- **Multi-head Latent Attention (MLA)** compresses KV state into a latent
+  representation. It changes projections and cache representation, so it needs
+  a separate interface and reference rather than being compared as a drop-in
+  implementation of the same Q/K/V operation.
+- **Native Sparse Attention and other learned sparse methods** change which
+  tokens are attended and can change model quality. They should not enter a
+  pure kernel speed contest unless the sparse pattern and correctness contract
+  are fixed in advance.
+- **Sliding-window/block-sparse attention** is suitable later because its mask
+  semantics can be fixed and verified exactly.
+
+## Proposed benchmark matrix
+
+Milestone 2 should keep a small deterministic matrix rather than combining every
+shape immediately:
+
+- Prefill: batch 1 and 4; sequence 128, 512, 2048, 4096; heads `(32, 32)`,
+  `(32, 8)`, `(32, 1)`; head dimension 64 and 128; causal and non-causal.
+- Decode: batch 1, 8, and 32; one query token; KV lengths 128, 1024, 4096,
+  8192; the same head ratios and dimensions; causal contiguous KV cache.
+- Dtypes: FP16 first, then BF16 if the reference and tolerance policy are sound.
+
+The harness must report each shape separately. An aggregate objective may only
+be added with documented weights; otherwise evolution can hide regressions on
+important shapes behind one favorable average.
+
+## Primary references
+
+- [FlashAttention](https://arxiv.org/abs/2205.14135) and
+  [FlashAttention-2](https://arxiv.org/abs/2307.08691)
+- [Official FlashAttention implementation and hardware support](https://github.com/Dao-AILab/flash-attention)
+- [FlashAttention-3](https://arxiv.org/abs/2407.08608)
+- [FlashAttention-4](https://arxiv.org/abs/2603.05451)
+- [Multi-Query Attention](https://arxiv.org/abs/1911.02150)
+- [Grouped-Query Attention](https://arxiv.org/abs/2305.13245)
+- [PagedAttention](https://arxiv.org/abs/2309.06180)
+- [FlashInfer](https://arxiv.org/abs/2501.01005)
+- [DeepSeek-V2 / Multi-head Latent Attention](https://arxiv.org/abs/2405.04434)
+- [Native Sparse Attention](https://arxiv.org/abs/2502.11089)
+- [NVIDIA cuDNN attention support](https://docs.nvidia.com/cudnn/latest/operations/Attention/)

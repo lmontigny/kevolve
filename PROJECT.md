@@ -1,0 +1,74 @@
+# kevolve
+
+`kevolve` is a small open-source system for evolving faster GPU kernels. Given a
+known-correct CUDA kernel and a fixed workload harness, it asks a mutation
+generator for candidate implementations, evaluates them, and retains a small
+population of the best successful candidates.
+
+The design is inspired by AlphaEvolve, but deliberately narrow: a Python CLI and
+search engine orchestrate CUDA C++ candidates, compilation, correctness checks,
+hardware timing, and persistent experiment records.
+
+## Goals
+
+- Optimize an existing kernel without allowing generated code to alter the
+  correctness or benchmark harness.
+- Keep mutation generation, candidate evaluation, selection, and persistence
+  separate and replaceable.
+- Record every evaluation, including generation failures, compiler failures,
+  incorrect candidates, and successful candidates.
+- Keep at most five successful candidates in the active population.
+- Support development and deterministic tests on machines without CUDA.
+- Make benchmark results reproducible and clearly distinguish real hardware
+  measurements from mock scores.
+- Begin with CUDA while keeping backend-specific behavior behind interfaces so
+  Triton, PTX, and HIP can be added later.
+
+## Non-goals for the MVP
+
+- A web UI, service, database, distributed scheduler, or training framework.
+- Letting an LLM rewrite test, correctness, or timing infrastructure.
+- Claiming performance based on mock evaluation.
+- Optimizing multiple workloads before the RMSNorm path is sound.
+
+## Workload contract
+
+A workload is a directory such as `kernels/rmsnorm`. Candidate source and fixed
+harness assets are separate. Mutation generators receive candidate source and
+evaluation feedback; they do not receive write access to the workload. The
+evaluator owns compilation and execution and treats the harness as immutable
+input.
+
+RMSNorm remains the first end-to-end workload. An experimental attention
+candidate now covers MHA, GQA, and MQA topology for local search development;
+its fixed CUDA harness remains milestone-2 work. Softmax and SwiGLU are deferred
+until the first end-to-end CUDA workflow is established.
+
+## Core concepts
+
+- **Candidate**: immutable source plus identity and lineage metadata.
+- **Mutation generator**: proposes a candidate from a parent and prior feedback.
+- **Evaluator**: returns a structured success or failure result. A mock evaluator
+  is used for local development; CUDA evaluation is added later.
+- **Evolution engine**: generates, evaluates, records, ranks, and selects.
+- **Experiment history**: append-only JSON records for an optimization run.
+
+Real evaluators will report correctness, CUDA-event timing, and compiler data
+such as PTX, registers, shared memory, and spills. The milestone-1 mock evaluator
+returns explicitly labelled deterministic mock scores only.
+
+## Target command
+
+```text
+kevolve optimize kernels/rmsnorm --iterations 30 --population 5
+```
+
+The population argument is validated in the range 1 through 5.
+
+## Development principles
+
+- Python for orchestration; CUDA C++ for kernels and the fixed harness.
+- Standard-library-first implementation with minimal dependencies.
+- Stable identifiers and seeded deterministic behavior where practical.
+- Atomic history writes so interrupted runs do not leave malformed JSON.
+- No generated benchmark numbers are represented as GPU measurements.

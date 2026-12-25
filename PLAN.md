@@ -1,0 +1,73 @@
+# Implementation plan
+
+## Milestone 1 — Local search foundation
+
+Status: complete (2026-12-25)
+
+- Establish a lightweight Python package and `kevolve` CLI.
+- Define candidate, mutation generator, evaluator, result, population, and run
+  record models.
+- Implement a deterministic mutation generator suitable for local smoke tests.
+- Implement a deterministic mock evaluator whose output is explicitly marked as
+  synthetic and does not depend on Python's randomized hash function.
+- Implement selection over a population of at most five successful candidates.
+- Persist every attempt, successful or failed, in versioned JSON history files.
+- Add an RMSNorm example candidate, while keeping fixed harness assets outside
+  generated candidate control.
+- Test CLI parsing, determinism, selection, failures, limits, and persistence on
+  macOS without CUDA.
+
+Exit criteria: all milestone-1 tests pass, the target CLI works with the mock
+backend, and a review finds no unresolved correctness, boundary, or scope issue.
+
+Completion note: 12 local tests pass, the CLI smoke test writes explicitly
+labelled mock results, and the review found no unresolved milestone-1 issues.
+
+## Attention exploration scaffold
+
+Status: complete (2026-12-25)
+
+- Document current dense, grouped-query, multi-query, paged, latent, and sparse
+  attention approaches and their relevance to Ada (`sm_89`).
+- Add a slow source baseline parameterized across MHA, GQA, and MQA.
+- Keep the attention correctness and benchmark harness deferred to milestone 2;
+  do not report mock scores as attention performance.
+
+## Milestone 2 — CUDA evaluator and fixed harness
+
+Status: not started
+
+- Add `nvcc` compilation for `sm_89` with captured diagnostics.
+- Build an immutable RMSNorm correctness and benchmark harness.
+- Compare candidate output against a reference across fixed cases and tolerances.
+- Benchmark correct candidates with CUDA events, warmups, repeated samples, and
+  summary statistics.
+- Record environment and toolchain metadata needed to interpret results.
+
+## Milestone 3 — LLM-guided evolution
+
+Status: not started
+
+- Add a pluggable LLM mutation generator without coupling providers to search.
+- Supply parent source, constraints, and structured evaluation feedback.
+- Validate and isolate generated candidate source before evaluation.
+- Add retry and failure handling while retaining every attempt in history.
+
+## Milestone 4 — Compiler feedback
+
+Status: not started
+
+- Capture PTX and structured `ptxas` data: registers, static/dynamic shared
+  memory, stack usage, and spills.
+- Feed concise compiler feedback into mutation requests.
+- Retain raw diagnostics for later inspection.
+
+## Milestone 5 — Reproducible benchmarks and documentation
+
+Status: not started
+
+- Pin and document software, driver, compiler, GPU, clock/power, and workload
+  conditions.
+- Add repeatable benchmark commands and machine-readable result export.
+- Document RMSNorm usage, extension points, safety boundaries, and limitations.
+- Add Softmax and SwiGLU only after the RMSNorm workflow is reproducible.
