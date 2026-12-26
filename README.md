@@ -1,6 +1,10 @@
 # kevolve
 
-`kevolve` is a lightweight, open-source evolutionary optimizer for GPU kernels.
+`kevolve` is a lightweight, open-source educational experiment in evolutionary
+GPU kernel optimization. Its goal is to understand how kernel transformations,
+compiler output, and hardware performance relate, not to build a commercial
+product or service.
+
 It keeps candidate generation, evaluation, population selection, and experiment
 history separate so each part can be replaced independently.
 
@@ -63,8 +67,12 @@ through the number of query and KV heads. It has not been GPU-benchmarked.
 - LLM mutation provider and compiler feedback: not yet implemented.
 
 See [PROJECT.md](PROJECT.md), [PLAN.md](PLAN.md),
+[STATUS.md](STATUS.md),
 [the compiler-level and benchmark note](docs/compiler-levels-and-benchmarks.md),
+[the kernel optimization research landscape](docs/kernel-optimization-landscape.md),
 and [the attention design note](docs/attention-landscape.md) for details.
+
+The static project website source lives in [`website/`](website/).
 
 ## License
 

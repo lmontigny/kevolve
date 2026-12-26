@@ -7,10 +7,15 @@ population of the best successful candidates.
 
 The design is inspired by AlphaEvolve, but deliberately narrow: a Python CLI and
 search engine orchestrate CUDA C++ candidates, compilation, correctness checks,
-hardware timing, and persistent experiment records.
+hardware timing, and persistent experiment records. The purpose is educational:
+understand how kernel optimization works, inspect generated code, and explain
+hardware performance through reproducible experiments. There is no plan to
+productize or sell the system.
 
 ## Goals
 
+- Study the relationship between kernel transformations, compiler output, and
+  measured hardware performance.
 - Optimize an existing kernel without allowing generated code to alter the
   correctness or benchmark harness.
 - Keep mutation generation, candidate evaluation, selection, and persistence
@@ -26,6 +31,7 @@ hardware timing, and persistent experiment records.
 
 ## Non-goals for the MVP
 
+- A commercial offering or a production-grade optimization service.
 - A web UI, service, database, distributed scheduler, or training framework.
 - Letting an LLM rewrite test, correctness, or timing infrastructure.
 - Claiming performance based on mock evaluation.
