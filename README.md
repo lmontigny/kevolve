@@ -63,8 +63,11 @@ through the number of query and KV heads. It has not been GPU-benchmarked.
 - LLM mutation provider and compiler feedback: not yet implemented.
 
 See [PROJECT.md](PROJECT.md), [PLAN.md](PLAN.md),
+[STATUS.md](STATUS.md),
 [the compiler-level and benchmark note](docs/compiler-levels-and-benchmarks.md),
 and [the attention design note](docs/attention-landscape.md) for details.
+
+The static project website source lives in [`website/`](website/).
 
 ## License
 
