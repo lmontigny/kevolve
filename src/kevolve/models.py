@@ -14,6 +14,7 @@ JsonValue = str | int | float | bool | None | list["JsonValue"] | dict[str, "Jso
 
 class EvaluationStatus(str, Enum):
     SUCCESS = "success"
+    COMPILED = "compiled"
     COMPILE_ERROR = "compile_error"
     INCORRECT = "incorrect"
     RUNTIME_ERROR = "runtime_error"
