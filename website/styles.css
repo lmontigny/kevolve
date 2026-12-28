@@ -94,6 +94,7 @@ h1 em { display: block; color: var(--green); font-style: normal; font-weight: 52
 .signal-grid article { padding: 1.4rem; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
 .signal-grid article:last-child { border-right: 0; }
 .signal-value { font: 650 1.6rem/1.2 var(--mono); color: var(--green); }
+.signal-grid article:last-child .signal-value { font-size: clamp(.95rem, 3vw, 1.5rem); }
 .signal-label { color: var(--muted); font-size: .84rem; margin-top: .3rem; }
 
 .section { width: min(calc(100% - 2rem), var(--max)); margin: 0 auto; padding: 8rem 0; }
@@ -167,7 +168,7 @@ h1 em { display: block; color: var(--green); font-style: normal; font-weight: 52
 .status-card dl { margin: 0; }
 .status-card dl div { display: flex; justify-content: space-between; gap: 2rem; border-bottom: 1px solid var(--line); padding: .8rem 0; }
 .status-card dt { color: var(--muted); }
-.status-card dd { margin: 0; font: .78rem var(--mono); }
+.status-card dd { margin: 0; font: .875rem var(--mono); text-align: right; }
 .status-card dd.ready { color: var(--green); }
 
 .closing { text-align: center; padding-top: 5rem; }

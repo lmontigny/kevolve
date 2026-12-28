@@ -19,6 +19,7 @@
 
 ## Project tracking
 
-- [ ] `STATUS.md` reflects the current state and next task.
+- [ ] Reviewed `status.json` and updated progress, date and next task where needed.
+- [ ] Regenerated `STATUS.md` with `python3 scripts/project_status.py` if needed.
 - [ ] `PLAN.md` is updated if milestone scope or status changed.
 - [ ] Real hardware, toolchain, and workload details are recorded for any GPU result.

@@ -1,8 +1,8 @@
 # Implementation plan
 
-## Milestone 1 — Local search foundation
+See the [current milestone and validation status](STATUS.md) for progress.
 
-Status: complete (2026-12-25)
+## Milestone 1 — Local search foundation
 
 - Establish a lightweight Python package and `kevolve` CLI.
 - Define candidate, mutation generator, evaluator, result, population, and run
@@ -20,7 +20,7 @@ Status: complete (2026-12-25)
 Exit criteria: all milestone-1 tests pass, the target CLI works with the mock
 backend, and a review finds no unresolved correctness, boundary, or scope issue.
 
-Completion note: 12 local tests pass, the CLI smoke test writes explicitly
+Completion note (2026-12-25): 12 local tests pass, the CLI smoke test writes explicitly
 labelled mock results, and the review found no unresolved milestone-1 issues.
 
 ## Attention exploration scaffold
@@ -35,8 +35,6 @@ Status: complete (2026-12-25)
 
 ## Milestone 2 — CUDA evaluator and fixed harness
 
-Status: in progress (2026-12-29)
-
 - Add `nvcc` compilation for `sm_89` with captured diagnostics. Implemented in
   the compilation-only evaluator slice; compiled candidates receive no score
   and cannot enter the active population.
@@ -48,8 +46,6 @@ Status: in progress (2026-12-29)
 
 ## Milestone 3 — LLM-guided evolution
 
-Status: not started
-
 - Add a pluggable LLM mutation generator without coupling providers to search.
 - Supply parent source, constraints, and structured evaluation feedback.
 - Validate and isolate generated candidate source before evaluation.
@@ -57,16 +53,12 @@ Status: not started
 
 ## Milestone 4 — Compiler feedback
 
-Status: not started
-
 - Capture PTX and structured `ptxas` data: registers, static/dynamic shared
   memory, stack usage, and spills.
 - Feed concise compiler feedback into mutation requests.
 - Retain raw diagnostics for later inspection.
 
 ## Milestone 5 — Reproducible benchmarks and documentation
-
-Status: not started
 
 - Pin and document software, driver, compiler, GPU, clock/power, and workload
   conditions.

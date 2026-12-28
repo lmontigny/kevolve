@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "updated": "2026-12-29",
+  "milestone": 2,
+  "summary": "Local mock search, CUDA compilation and an RMSNorm checker are available. No GPU performance result is claimed yet.",
+  "roadmap": [
+    "Run deterministic mock searches, select candidates and save every attempt in JSON.",
+    "Compile CUDA candidates, check RMSNorm against a CPU reference and time correct kernels with CUDA events.",
+    "Generate mutations using model feedback, validate changes and record failed attempts.",
+    "Inspect PTX, registers, shared memory and spills to guide the next mutation.",
+    "Pin environments, export measurements and document RMSNorm before adding Softmax and SwiGLU."
+  ],
+  "completed": [
+    "Deterministic mock evaluator, population selection and versioned experiment history.",
+    "RMSNorm baseline and experimental MHA, GQA and MQA attention kernels.",
+    "CUDA compilation and failure capture for configurable architectures (PR #1).",
+    "Fixed RMSNorm reference and opt-in verification against five cases (PR #3).",
+    "Automated project tracking, GitHub CI, CodeQL scans and Pages deployment (PR #4)."
+  ],
+  "next": [
+    "Run the RMSNorm checker on the RTX 4070 Super. Confirm that the baseline passes and a deliberately broken kernel fails.",
+    "Add CUDA-event timing after the hardware correctness checks pass."
+  ],
+  "blockers": [
+    "The development Mac lacks an NVIDIA GPU. Compilation for sm_89 and execution of the checker still need hardware validation.",
+    "CUDA candidates have no timing score and cannot enter the active population."
+  ],
+  "validation": {
+    "Mock search": "Tested",
+    "CUDA compiler": "Simulated locally",
+    "CPU reference": "Tested",
+    "RMSNorm on GPU": "Pending",
+    "GPU benchmarks": "None yet"
+  }
+}
