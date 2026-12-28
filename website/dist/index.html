@@ -42,7 +42,7 @@
             <a class="button secondary" href="https://github.com/lmontigny/kevolve">View source</a>
           </div>
           <p class="truth-note">
-            Current state: local mock search and CUDA compilation. No GPU
+            Local mock search, CUDA compilation and an RMSNorm checker are available. No GPU
             performance result is claimed yet.
           </p>
         </div>
@@ -72,7 +72,7 @@
 
       <section class="signal-grid" aria-label="Project snapshot">
         <article>
-          <span class="signal-value">22</span>
+          <span class="signal-value">28</span>
           <span class="signal-label">macOS tests passing</span>
         </article>
         <article>
@@ -217,7 +217,7 @@ local = warp_reduce_sum(local);
             <div class="roadmap-index">02</div>
             <div class="roadmap-copy">
               <div class="roadmap-title"><h3>CUDA evaluator + fixed harness</h3><span>In progress</span></div>
-              <p><code>nvcc</code> compilation is implemented. RMSNorm correctness and CUDA-event timing come next.</p>
+              <p>Run <code>--verify-rmsnorm</code> with the CUDA backend to check five fixed cases. GPU validation and CUDA-event timing are next.</p>
             </div>
           </article>
           <article>
@@ -264,7 +264,7 @@ local = warp_reduce_sum(local);
       <section class="section status" id="status">
         <div class="status-card">
           <div>
-            <span class="kicker">Current status · 26 Dec 2026</span>
+            <span class="kicker">Current status · 29 Dec 2026</span>
             <h2>Milestone 2 is active.</h2>
             <p>
               Development continues on Apple Silicon through deterministic mocks
@@ -275,7 +275,7 @@ local = warp_reduce_sum(local);
           <dl>
             <div><dt>Mock search</dt><dd class="ready">Ready</dd></div>
             <div><dt>CUDA compile path</dt><dd class="ready">Implemented</dd></div>
-            <div><dt>RMSNorm correctness</dt><dd>Next</dd></div>
+            <div><dt>RMSNorm checker</dt><dd>GPU test pending</dd></div>
             <div><dt>GPU benchmarks</dt><dd>None yet</dd></div>
           </dl>
         </div>

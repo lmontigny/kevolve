@@ -13,7 +13,7 @@ import time
 from collections.abc import Callable, Sequence
 from typing import Protocol
 
-from kevolve.models import Candidate, EvaluationResult, EvaluationStatus
+from kevolve.models import Candidate, EvaluationResult, EvaluationStatus, JsonValue
 
 
 class Evaluator(Protocol):
@@ -72,21 +72,15 @@ CommandRunner = Callable[..., subprocess.CompletedProcess[str]]
 
 
 class CudaEvaluator:
-    """Compile CUDA candidates without claiming correctness or performance.
+    """Compile a cubin and optionally check RMSNorm. Neither step scores it."""
 
-    This is the first CUDA evaluator slice. A successful compilation receives
-    ``COMPILED`` rather than ``SUCCESS`` and has no score, so it cannot enter
-    the active population before the fixed correctness and benchmark harness
-    is implemented.
-    """
-
-    metric = "compilation_only"
     _ARCHITECTURE_PATTERN = re.compile(r"sm_[0-9]{2,3}\Z")
 
     def __init__(
         self,
         *,
         architecture: str = "sm_89",
+        verify_rmsnorm: bool = False,
         timeout_seconds: float = 60.0,
         nvcc: str | Path | None = None,
         runner: CommandRunner | None = None,
@@ -96,6 +90,8 @@ class CudaEvaluator:
         if not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
             raise ValueError("CUDA compilation timeout must be positive and finite")
         self._architecture = architecture
+        self._verify_rmsnorm = verify_rmsnorm
+        self.metric = "rmsnorm_correctness" if verify_rmsnorm else "compilation_only"
         self._timeout_seconds = timeout_seconds
         self._nvcc = str(nvcc) if nvcc is not None else None
         self._runner = runner or subprocess.run
@@ -126,14 +122,22 @@ class CudaEvaluator:
                     candidate.source,
                     encoding="utf-8",
                 )
-                completed = self._runner(
-                    command,
-                    cwd=build_directory,
-                    capture_output=True,
-                    text=True,
-                    timeout=self._timeout_seconds,
-                    check=False,
+                completed = self._run(command, build_directory)
+                compiled = completed.returncode == 0
+                feedback = self._feedback(
+                    reason="compiled" if compiled else "nvcc_failed",
+                    command=command,
+                    stdout=completed.stdout,
+                    stderr=completed.stderr,
+                    duration_seconds=time.monotonic() - started,
+                    returncode=completed.returncode,
                 )
+                if not compiled:
+                    status = EvaluationStatus.COMPILE_ERROR
+                elif self._verify_rmsnorm:
+                    status = self._verify(nvcc, build_directory, feedback)
+                else:
+                    status = EvaluationStatus.COMPILED
         except subprocess.TimeoutExpired as exc:
             return self._failure(
                 candidate,
@@ -152,32 +156,70 @@ class CudaEvaluator:
                 duration_seconds=time.monotonic() - started,
             )
 
-        duration = time.monotonic() - started
-        feedback = self._feedback(
-            reason="compiled" if completed.returncode == 0 else "nvcc_failed",
-            command=command,
-            stdout=completed.stdout,
-            stderr=completed.stderr,
-            duration_seconds=duration,
-            returncode=completed.returncode,
-        )
-        if completed.returncode != 0:
-            return EvaluationResult(
-                candidate_id=candidate.candidate_id,
-                status=EvaluationStatus.COMPILE_ERROR,
-                score=None,
-                metric=self.metric,
-                is_mock=False,
-                feedback=feedback,
-            )
         return EvaluationResult(
             candidate_id=candidate.candidate_id,
-            status=EvaluationStatus.COMPILED,
+            status=status,
             score=None,
             metric=self.metric,
             is_mock=False,
             feedback=feedback,
         )
+
+    def _run(self, command: list[str], directory: Path) -> subprocess.CompletedProcess[str]:
+        return self._runner(
+            command,
+            cwd=directory,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=self._timeout_seconds,
+            check=False,
+        )
+
+    def _verify(
+        self, nvcc: str, directory: Path, feedback: dict[str, JsonValue]
+    ) -> EvaluationStatus:
+        # Only the installed package supplies host code. The workload supplies
+        # device code via candidate.cubin, never a harness path or a host object.
+        harness = Path(__file__).resolve().parent / "harness" / "verify.cu"
+        build = [nvcc, "--std=c++17", str(harness), "-lcuda", "-o", "verify"]
+        stage = "harness_build"
+        try:
+            compiler = self._run(build, directory)
+            feedback[stage] = self._diagnostics(compiler)
+            if compiler.returncode != 0:
+                return EvaluationStatus.RUNTIME_ERROR
+
+            stage = "harness_run"
+            feedback["correctness"] = "error"
+            result = self._run(["./verify"], directory)
+            feedback[stage] = self._diagnostics(result)
+        except subprocess.TimeoutExpired as exc:
+            feedback[stage] = {
+                "error": "timeout",
+                "stdout": self._text(exc.stdout),
+                "stderr": self._text(exc.stderr),
+            }
+            return EvaluationStatus.RUNTIME_ERROR
+        except OSError as exc:
+            feedback[stage] = {"error": str(exc)}
+            return EvaluationStatus.RUNTIME_ERROR
+
+        if result.returncode == 2:
+            feedback["correctness"] = "failed"
+            return EvaluationStatus.INCORRECT
+        if result.returncode == 0 and result.stdout.strip() == "RMSNorm verified":
+            feedback["correctness"] = "passed"
+            return EvaluationStatus.VERIFIED
+        return EvaluationStatus.RUNTIME_ERROR
+
+    @staticmethod
+    def _diagnostics(result: subprocess.CompletedProcess[str]) -> dict[str, JsonValue]:
+        return {
+            "returncode": result.returncode,
+            "stdout": result.stdout,
+            "stderr": result.stderr,
+        }
 
     def _failure(
         self,
@@ -214,7 +256,7 @@ class CudaEvaluator:
         stderr: str,
         duration_seconds: float,
         returncode: int | None,
-    ) -> dict[str, str | int | float | None | list[str]]:
+    ) -> dict[str, JsonValue]:
         return {
             "architecture": self._architecture,
             "command": list(command),

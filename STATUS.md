@@ -1,6 +1,6 @@
 # Current status
 
-Updated: 2026-12-26
+Updated: 2026-12-29
 
 ## Current milestone
 
@@ -12,17 +12,18 @@ Milestone 2 — CUDA evaluator and fixed RMSNorm harness.
 - Deterministic mock evaluator and persistent JSON experiment history.
 - RMSNorm baseline and MHA/GQA/MQA attention scaffold.
 - Compile-only CUDA evaluator for configurable architectures, merged in PR #1.
-- Twenty-two tests passing on macOS without CUDA.
+- Fixed RMSNorm checker, CPU reference and opt-in CUDA verification path.
+- 28 tests passing locally without a GPU.
 - Static project website source and owner-private deployment.
 
 ## In progress
 
-- No implementation work is currently active.
+- RMSNorm correctness checks await validation on NVIDIA hardware.
 
 ## Next
 
-- Build the immutable RMSNorm correctness harness.
-- Execute the first real `nvcc` compilation on a CUDA machine.
+- Run [the RMSNorm smoke check](kernels/rmsnorm/harness/README.md) on the RTX
+  4070 Super. Confirm that the baseline passes and a broken kernel fails.
 - Add CUDA-event timing only after correctness passes.
 
 ## Blockers and limits
@@ -30,7 +31,7 @@ Milestone 2 — CUDA evaluator and fixed RMSNorm harness.
 - No NVIDIA GPU is available in the current macOS development environment.
 - Real `sm_89` compilation has not yet been validated.
 - No real GPU benchmark result has been recorded.
-- Compiled-only candidates cannot enter the active evolutionary population.
+- CUDA candidates have no timing score and cannot enter the active population.
 
 ## Later
 
@@ -42,9 +43,10 @@ Milestone 2 — CUDA evaluator and fixed RMSNorm harness.
 ## Latest validation
 
 ```text
-22 tests pass on macOS
+28 tests pass on macOS
 mock search: available
 CUDA compilation path: implemented, mocked locally
-CUDA correctness: not run
+RMSNorm CPU reference: tested
+CUDA correctness: implemented, GPU run pending
 CUDA benchmark: not run
 ```

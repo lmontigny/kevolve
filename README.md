@@ -10,10 +10,8 @@ history separate so each part can be replaced independently.
 
 Milestone 1 is complete: the project runs a deterministic mock evaluator on
 macOS or any machine without CUDA. Mock scores are synthetic cost units, never
-GPU timings. Milestone 2 is in progress: its first slice can invoke `nvcc` and
-record compilation diagnostics, while fixed correctness and CUDA-event
-benchmarking are still required before compiled candidates can enter the CUDA
-population.
+GPU timings. Milestone 2 adds CUDA compilation and optional RMSNorm verification.
+Hardware validation and CUDA-event timing are still pending.
 
 ## Try it locally
 
@@ -45,10 +43,22 @@ kevolve optimize kernels/rmsnorm \
   --backend cuda --architecture sm_89 --iterations 0
 ```
 
-This command records compiler output but deliberately reports correctness and
-benchmarking as `not_run`.
+This records compiler output and leaves correctness and timing as `not_run`.
 
-The experimental attention scaffold can be exercised the same way:
+### Checking RMSNorm on an NVIDIA GPU
+
+On a Linux CUDA machine, run the fixed checker against the baseline with
+
+```bash
+kevolve optimize kernels/rmsnorm --backend cuda --architecture sm_89 \
+  --iterations 0 --verify-rmsnorm
+```
+
+The [checker guide](kernels/rmsnorm/harness/README.md) covers prerequisites,
+cases, tolerances and a negative control. A `verified` result has no timing
+score and stays outside the search population.
+
+For a mock run of the experimental attention scaffold, use
 
 ```bash
 kevolve optimize kernels/attention --iterations 30 --population 5
@@ -63,7 +73,8 @@ through the number of query and KV heads. It has not been GPU-benchmarked.
 - RMSNorm candidate scaffold: implemented.
 - MHA/GQA/MQA attention candidate scaffold: implemented.
 - CUDA candidate compilation and failure capture: implemented.
-- CUDA correctness and benchmark harnesses: not yet implemented.
+- RMSNorm correctness checker implemented, awaiting GPU validation.
+- CUDA-event timing still pending.
 - LLM mutation provider and compiler feedback: not yet implemented.
 
 See [PROJECT.md](PROJECT.md), [PLAN.md](PLAN.md),
