@@ -14,6 +14,8 @@ Milestone 2 — CUDA evaluator and fixed RMSNorm harness.
 - Compile-only CUDA evaluator for configurable architectures, merged in PR #1.
 - Fixed RMSNorm checker, CPU reference and opt-in CUDA verification path.
 - 28 tests passing locally without a GPU.
+- [GitHub CI](https://github.com/lmontigny/kevolve/actions/workflows/ci.yml)
+  for Linux and macOS, package checks, mock CLI and CodeQL scans.
 - Static project website source and owner-private deployment.
 
 ## In progress

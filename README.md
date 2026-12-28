@@ -67,6 +67,19 @@ kevolve optimize kernels/attention --iterations 30 --population 5
 It contains a deliberately slow baseline that supports MHA, GQA, and MQA
 through the number of query and KV heads. It has not been GPU-benchmarked.
 
+## CI and code review
+
+[GitHub Actions](https://github.com/lmontigny/kevolve/actions/workflows/ci.yml)
+runs the tests on Linux and macOS for pull requests to `main` and pushes to
+`main`. Both jobs exercise the C++17 reference, check that the installed package
+contains the fixed harness and run the mock CLI. GPU validation remains a
+[separate hardware check](kernels/rmsnorm/harness/README.md).
+
+CodeQL scans Python, C/C++ and GitHub Actions for security issues. Review
+numerical correctness and CUDA changes separately using the
+[review checklist](.github/pull_request_template.md). Where GitHub Copilot
+review is available, request it with `gh pr edit <number> --add-reviewer @copilot`.
+
 ## Status
 
 - Deterministic mock evaluator and evolutionary search: implemented and tested.
