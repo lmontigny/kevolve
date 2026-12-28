@@ -5,6 +5,4 @@ __pycache__/
 .coverage
 build/
 dist/
-!website/dist/
-!website/dist/**
 .kevolve/

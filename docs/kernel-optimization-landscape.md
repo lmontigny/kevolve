@@ -175,9 +175,8 @@ directly transferable to the Ada target (`sm_89`).
    sound. Keep the backend abstraction small.
 5. Extend to attention, softmax, or SwiGLU after the first end-to-end result.
 
-The current repository has a deterministic mock search, candidate scaffolds,
-and a compile-only CUDA evaluator. It does **not** yet report verified GPU
-performance or implement the full LLM feedback loop. The mock score must never
+See the [project dashboard](../STATUS.md) for implemented features,
+hardware validation and remaining work. The mock score must never
 be interpreted as a hardware timing. Keep real generated code isolated from
 the trusted evaluator, benchmark and correctness harness, and run it in a
 controlled environment without secrets.

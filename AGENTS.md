@@ -45,3 +45,7 @@ These instructions apply to the whole repository.
 - Preserve user changes and keep commits focused on the requested milestone.
 - Update `PROJECT.md` or `PLAN.md` when architectural decisions or milestone
   scope changes.
+- When progress, validation, blockers or priorities change, update `status.json`
+  and its review date. Run `python3 scripts/project_status.py` and commit
+  `STATUS.md`. Keep milestone headings in `PLAN.md` aligned with the roadmap.
+  The website uses the same data. Leave generated `website/dist/` out of Git.

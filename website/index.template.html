@@ -33,18 +33,15 @@
           <div class="eyebrow"><span></span> Open-source · CUDA first</div>
           <h1>Evolve faster GPU kernels. <em>Measure, don’t guess.</em></h1>
           <p class="hero-lede">
-            Kevolve searches CUDA implementations with compilation feedback,
-            fixed correctness checks, and hardware timing—while preserving every
-            successful and failed experiment.
+            Kevolve is an open-source experiment in CUDA kernel optimization.
+            Explore candidate implementations and trace every experiment
+            from source code to evaluation.
           </p>
           <div class="hero-actions">
             <a class="button primary" href="#example">See one kernel evolve</a>
             <a class="button secondary" href="https://github.com/lmontigny/kevolve">View source</a>
           </div>
-          <p class="truth-note">
-            Local mock search, CUDA compilation and an RMSNorm checker are available. No GPU
-            performance result is claimed yet.
-          </p>
+          <p class="truth-note">$summary</p>
         </div>
 
         <div class="terminal" aria-label="Kevolve command example">
@@ -52,19 +49,19 @@
             <div class="terminal-dots" aria-hidden="true"><i></i><i></i><i></i></div>
             <span>rmsnorm · local development</span>
           </div>
-          <pre><code><span class="prompt">$</span> kevolve optimize kernels/rmsnorm \
+          <pre><code><span class="prompt">$$</span> kevolve optimize kernels/rmsnorm \
     --iterations 30 --population 5
 
 <span class="dim">history:</span> .kevolve/runs/…json
 <span class="dim">attempts:</span> 31
 <span class="mock">metric:</span> mock_cost_units <span class="tag">MOCK</span>
 
-<span class="comment"># Real CUDA path today</span>
-<span class="prompt">$</span> kevolve optimize kernels/rmsnorm \
+<span class="comment"># Compile-only example</span>
+<span class="prompt">$$</span> kevolve optimize kernels/rmsnorm \
     --backend cuda --architecture sm_89 \
     --iterations 0
 
-<span class="good">compile:</span> checked by nvcc
+<span class="good">compile:</span> requires nvcc
 <span class="wait">correctness:</span> not_run
 <span class="wait">benchmark:</span> not_run</code></pre>
         </div>
@@ -72,20 +69,20 @@
 
       <section class="signal-grid" aria-label="Project snapshot">
         <article>
-          <span class="signal-value">28</span>
-          <span class="signal-label">macOS tests passing</span>
+          <span class="signal-value">CI</span>
+          <a class="signal-label" href="$ci_url">Linux and macOS checks</a>
         </article>
         <article>
           <span class="signal-value">≤ 5</span>
           <span class="signal-label">verified candidates retained</span>
         </article>
         <article>
-          <span class="signal-value">M2</span>
-          <span class="signal-label">CUDA harness in progress</span>
+          <span class="signal-value">M$milestone</span>
+          <span class="signal-label">current milestone</span>
         </article>
         <article>
-          <span class="signal-value">0</span>
-          <span class="signal-label">invented GPU results</span>
+          <span class="signal-value">$updated</span>
+          <span class="signal-label">status updated</span>
         </article>
       </section>
 
@@ -206,41 +203,7 @@ local = warp_reduce_sum(local);
         </div>
 
         <div class="roadmap">
-          <article class="done">
-            <div class="roadmap-index">01</div>
-            <div class="roadmap-copy">
-              <div class="roadmap-title"><h3>Local search foundation</h3><span>Complete</span></div>
-              <p>CLI, deterministic mock evaluation, population selection, JSON history, and macOS tests.</p>
-            </div>
-          </article>
-          <article class="active">
-            <div class="roadmap-index">02</div>
-            <div class="roadmap-copy">
-              <div class="roadmap-title"><h3>CUDA evaluator + fixed harness</h3><span>In progress</span></div>
-              <p>Run <code>--verify-rmsnorm</code> with the CUDA backend to check five fixed cases. GPU validation and CUDA-event timing are next.</p>
-            </div>
-          </article>
-          <article>
-            <div class="roadmap-index">03</div>
-            <div class="roadmap-copy">
-              <div class="roadmap-title"><h3>LLM-guided evolution</h3><span>Queued</span></div>
-              <p>Pluggable mutation providers, structured feedback, validation, retry, and complete failure history.</p>
-            </div>
-          </article>
-          <article>
-            <div class="roadmap-index">04</div>
-            <div class="roadmap-copy">
-              <div class="roadmap-title"><h3>Compiler feedback</h3><span>Queued</span></div>
-              <p>PTX, registers, shared memory, stack usage, spills, and concise feedback for the next mutation.</p>
-            </div>
-          </article>
-          <article>
-            <div class="roadmap-index">05</div>
-            <div class="roadmap-copy">
-              <div class="roadmap-title"><h3>Reproducible benchmarks</h3><span>Queued</span></div>
-              <p>Pinned environments, machine-readable results, RMSNorm documentation, then Softmax and SwiGLU.</p>
-            </div>
-          </article>
+$roadmap
         </div>
         <a class="text-link" href="https://github.com/lmontigny/kevolve/blob/main/PLAN.md">Read the detailed implementation plan</a>
       </section>
@@ -264,19 +227,13 @@ local = warp_reduce_sum(local);
       <section class="section status" id="status">
         <div class="status-card">
           <div>
-            <span class="kicker">Current status · 29 Dec 2026</span>
-            <h2>Milestone 2 is active.</h2>
-            <p>
-              Development continues on Apple Silicon through deterministic mocks
-              and compiler-process simulations. Real CUDA compilation, correctness,
-              and timing await access to the NVIDIA machine.
-            </p>
+            <span class="kicker">Current status · $updated</span>
+            <h2>$title</h2>
+            <p><strong>Next step</strong> $next_step</p>
+            <p>$blocker</p>
           </div>
           <dl>
-            <div><dt>Mock search</dt><dd class="ready">Ready</dd></div>
-            <div><dt>CUDA compile path</dt><dd class="ready">Implemented</dd></div>
-            <div><dt>RMSNorm checker</dt><dd>GPU test pending</dd></div>
-            <div><dt>GPU benchmarks</dt><dd>None yet</dd></div>
+$validation
           </dl>
         </div>
       </section>

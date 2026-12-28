@@ -1,7 +1,14 @@
+import contextlib
 from html.parser import HTMLParser
+import io
+import json
 from pathlib import Path
+import shutil
+import tempfile
 import unittest
 from urllib.parse import urlparse
+
+from scripts.project_status import build, render
 
 
 class LinkCollector(HTMLParser):
@@ -25,10 +32,49 @@ class LinkCollector(HTMLParser):
 class WebsiteTests(unittest.TestCase):
     def setUp(self) -> None:
         repository = Path(__file__).resolve().parents[1]
-        self.site = repository / "website" / "dist"
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        for name in ("status.json", "PLAN.md", "website/index.template.html", "website/styles.css"):
+            target = self.root / name
+            target.parent.mkdir(exist_ok=True)
+            shutil.copyfile(repository / name, target)
+        self.site = self.root / "public"
+        build(self.root, check=False, site=self.site)
         self.index = self.site / "index.html"
 
+    def test_stale_status_fails_without_rewriting_or_publishing(self) -> None:
+        self.assertEqual(build(self.root, check=True), 0)
+        dashboard = self.root / "STATUS.md"
+        dashboard.write_text("stale")
+        with contextlib.redirect_stderr(io.StringIO()):
+            result = build(self.root, check=True, site=self.root / "stale")
+        self.assertEqual(result, 1)
+        self.assertEqual(dashboard.read_text(), "stale")
+        self.assertFalse((self.root / "stale").exists())
+
+    def test_milestone_and_next_step_flow_to_both_outputs(self) -> None:
+        source = self.root / "status.json"
+        data = json.loads(source.read_text())
+        data["milestone"] = 3
+        data["next"] = ["A & B <check>"]
+        source.write_text(json.dumps(data))
+        markdown, page = render(self.root)
+        self.assertIn("## Milestone 3 — LLM-guided evolution", markdown)
+        self.assertIn("A & B <check>", markdown)
+        self.assertIn("A &amp; B &lt;check&gt;", page)
+        self.assertIn("LLM-guided evolution</h3><span>In progress", page)
+        self.assertEqual(page.count('class="active"'), 1)
+        self.assertEqual(render(self.root), (markdown, page))
+
+    def test_plan_and_status_must_agree(self) -> None:
+        plan = self.root / "PLAN.md"
+        plan.write_text(plan.read_text().replace("## Milestone 2", "## Milestone 7"))
+        with self.assertRaisesRegex(ValueError, "milestone numbers"):
+            render(self.root)
+
     def test_local_assets_exist(self) -> None:
+        self.assertEqual({p.name for p in self.site.iterdir()}, {"index.html", "styles.css"})
         parser = LinkCollector()
         parser.feed(self.index.read_text(encoding="utf-8"))
 
@@ -48,7 +94,9 @@ class WebsiteTests(unittest.TestCase):
         self.assertIn("RMSNorm: from one thread per row", normalized)
         self.assertIn("Local search foundation", normalized)
         self.assertIn("Reproducible benchmarks", normalized)
-        self.assertIn("No GPU performance result is claimed yet", normalized)
+        status = json.loads((self.root / "status.json").read_text())
+        self.assertIn(status["summary"], normalized)
+        self.assertIn("mock_cost_units", normalized)
         self.assertIn("illustrative", normalized)
 
 
