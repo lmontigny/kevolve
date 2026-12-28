@@ -35,13 +35,13 @@ Status: complete (2026-12-25)
 
 ## Milestone 2 — CUDA evaluator and fixed harness
 
-Status: in progress (2026-12-26)
+Status: in progress (2026-12-29)
 
 - Add `nvcc` compilation for `sm_89` with captured diagnostics. Implemented in
   the compilation-only evaluator slice; compiled candidates receive no score
   and cannot enter the active population.
-- Build an immutable RMSNorm correctness and benchmark harness.
-- Compare candidate output against a reference across fixed cases and tolerances.
+- Implemented the opt-in RMSNorm checker with five fixed cases, a CPU reference
+  and fixed tolerances. Validate both passing and failing kernels on hardware.
 - Benchmark correct candidates with CUDA events, warmups, repeated samples, and
   summary statistics.
 - Record environment and toolchain metadata needed to interpret results.

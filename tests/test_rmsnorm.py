@@ -1,0 +1,122 @@
+import contextlib
+import io
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+from kevolve.cli import main
+from kevolve.evaluator import CudaEvaluator
+from kevolve.models import Candidate, EvaluationResult, EvaluationStatus
+
+
+ROOT = Path(__file__).resolve().parents[1]
+HARNESS = ROOT / "src" / "kevolve" / "harness"
+
+
+def process(
+    code: int = 0, stdout: str = "", stderr: str = ""
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.CompletedProcess([], code, stdout, stderr)
+
+
+class RmsnormTests(unittest.TestCase):
+    def evaluate(self, runner: Mock) -> EvaluationResult:
+        evaluator = CudaEvaluator(nvcc="nvcc", verify_rmsnorm=True, runner=runner)
+        return evaluator.evaluate(Candidate.from_source("kernel"))
+
+    @unittest.skipUnless(shutil.which("c++"), "requires a C++17 host compiler")
+    def test_cpu_reference(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = Path(tmp) / "check"
+            subprocess.run(
+                [
+                    "c++", "-std=c++17", "-I", HARNESS,
+                    ROOT / "tests" / "rmsnorm_reference.cpp", "-o", binary,
+                ],
+                check=True,
+            )
+            subprocess.run([binary], check=True)
+
+    def test_verification_uses_only_packaged_host_source_and_never_scores(self) -> None:
+        runner = Mock(
+            side_effect=[process(), process(), process(stdout="RMSNorm verified\n")]
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            workload = Path(tmp) / "rmsnorm"
+            workload.mkdir()
+            (workload / "candidate.cu").write_text("int main() { return 0; }")
+            (workload / "harness").mkdir()
+            (workload / "harness" / "verify.cu").write_text("#error untrusted")
+            history = workload / "history.json"
+            with (
+                patch("kevolve.evaluator.shutil.which", return_value="nvcc"),
+                patch("kevolve.evaluator.subprocess.run", runner),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                code = main([
+                    "optimize", str(workload), "--backend", "cuda", "--iterations", "0",
+                    "--verify-rmsnorm", "--history", str(history),
+                ])
+            data = json.loads(history.read_text())
+        self.assertEqual(code, 0)
+        compile_call, build, run = runner.call_args_list
+        self.assertIn("--cubin", compile_call.args[0])
+        self.assertIn(str(HARNESS / "verify.cu"), build.args[0])
+        self.assertNotIn("candidate.cu", build.args[0])
+        self.assertEqual(run.args[0], ["./verify"])
+        self.assertEqual(run.kwargs["cwd"], compile_call.kwargs["cwd"])
+        self.assertFalse(run.kwargs["cwd"].exists())
+        evaluation = data["attempts"][0]["evaluation"]
+        self.assertEqual(evaluation["status"], "verified")
+        self.assertEqual(evaluation["feedback"]["correctness"], "passed")
+        self.assertEqual(evaluation["feedback"]["benchmark"], "not_run")
+        self.assertIsNone(evaluation["score"])
+        self.assertEqual(data["final_population"], [])
+
+    def test_harness_failures(self) -> None:
+        for failure in (
+            process(1), process(0), OSError("missing checker"),
+            subprocess.TimeoutExpired("verify", 1, stderr=b"partial"),
+        ):
+            with self.subTest(failure=failure):
+                runner = Mock(side_effect=[process(), process(), failure])
+                result = self.evaluate(runner)
+                self.assertEqual(result.status, EvaluationStatus.RUNTIME_ERROR)
+                self.assertEqual(result.feedback["correctness"], "error")
+                self.assertIn("harness_run", result.feedback)
+                self.assertIsNone(result.score)
+
+    def test_mismatch_retains_diagnostics(self) -> None:
+        runner = Mock(
+            side_effect=[process(), process(), process(2, stderr="index 7: got nan")]
+        )
+        result = self.evaluate(runner)
+        self.assertEqual(result.status, EvaluationStatus.INCORRECT)
+        self.assertEqual(result.feedback["correctness"], "failed")
+        self.assertIn("got nan", result.feedback["harness_run"]["stderr"])
+        self.assertIsNone(result.score)
+
+    def test_build_failure_stops_before_launch(self) -> None:
+        for calls, status in (
+            ([process(1)], EvaluationStatus.COMPILE_ERROR),
+            ([process(), process(2)], EvaluationStatus.RUNTIME_ERROR),
+        ):
+            runner = Mock(side_effect=calls)
+            result = self.evaluate(runner)
+            self.assertEqual(result.status, status)
+            self.assertEqual(result.feedback["correctness"], "not_run")
+            self.assertEqual(runner.call_count, len(calls))
+
+    def test_verification_rejects_mock_and_other_workloads(self) -> None:
+        for workload, backend in (("attention", "cuda"), ("rmsnorm", "mock")):
+            errors = io.StringIO()
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(errors):
+                main([
+                    "optimize", workload, "--backend", backend,
+                    "--iterations", "0", "--verify-rmsnorm",
+                ])
+            self.assertIn("--verify-rmsnorm requires", errors.getvalue())

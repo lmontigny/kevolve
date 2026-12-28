@@ -27,7 +27,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--backend",
         choices=("mock", "cuda"),
         default="mock",
-        help="evaluation backend (cuda is compile-only until the fixed harness lands)",
+        help="evaluation backend (cuda defaults to compile-only)",
+    )
+    optimize.add_argument(
+        "--verify-rmsnorm",
+        action="store_true",
+        help="run the fixed RMSNorm correctness checks after CUDA compilation",
     )
     optimize.add_argument(
         "--architecture",
@@ -38,7 +43,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--compile-timeout",
         type=float,
         default=60.0,
-        help="CUDA compilation timeout in seconds (default: 60)",
+        help="timeout per CUDA compiler or checker process in seconds (default: 60)",
     )
     optimize.add_argument(
         "--history",
@@ -58,9 +63,11 @@ def optimize(args: argparse.Namespace) -> int:
         raise ValueError("--iterations must not be negative")
     if args.backend == "cuda" and args.iterations != 0:
         raise ValueError(
-            "the CUDA backend is compile-only in this milestone; use --iterations 0"
+            "CUDA compile-only and verification runs require --iterations 0"
         )
     workload = args.workload.resolve()
+    if args.verify_rmsnorm and (args.backend != "cuda" or workload.name != "rmsnorm"):
+        raise ValueError("--verify-rmsnorm requires --backend cuda and an rmsnorm workload")
     candidate_path = workload / "candidate.cu"
     if not candidate_path.is_file():
         raise FileNotFoundError(f"missing initial candidate: {candidate_path}")
@@ -73,6 +80,7 @@ def optimize(args: argparse.Namespace) -> int:
         if args.backend == "mock"
         else CudaEvaluator(
             architecture=args.architecture,
+            verify_rmsnorm=args.verify_rmsnorm,
             timeout_seconds=args.compile_timeout,
         )
     )
@@ -90,6 +98,15 @@ def optimize(args: argparse.Namespace) -> int:
     print(f"attempts: {len(outcome.history.attempts)}")
     if args.backend == "cuda":
         attempt = outcome.history.attempts[0]
+        if attempt.status == "verified":
+            print("RMSNorm correctness: passed; benchmark: not run")
+            return 0
+        if attempt.status == "incorrect":
+            print("RMSNorm correctness: failed; see history feedback")
+            return 1
+        if attempt.status in ("runtime_error", "evaluator_error"):
+            print("CUDA evaluation error; see history feedback")
+            return 1
         if attempt.status == "compiled":
             assert attempt.candidate is not None
             print(
