@@ -40,14 +40,18 @@ Status: complete (2026-12-25)
   and cannot enter the active population.
 - PR #5 exercises the real CUDA compiler in GPU-free CI and archives PTX and
   raw assembler diagnostics. Structured feedback remains in milestone 4.
-- Implemented the opt-in RMSNorm checker with five fixed cases, a CPU reference
-  and fixed tolerances. Validate both passing and failing kernels on hardware.
+- Implemented the opt-in RMSNorm checker with five fixed and four seeded
+  held-out cases, a CPU reference and fixed tolerances. Validate passing
+  and failing kernels on hardware.
 - Exercise the checker in a separate [simulation experiment](docs/gpu-simulators.md)
   with a no-op negative control. Keep simulated results outside the population.
 - Screen generated RMSNorm kernels with an opt-in compilation or verification
   gate. The [first complete sweep](https://github.com/lmontigny/kevolve/actions/runs/52507586655)
   covered the serial baseline and all 32 configurations on three simulated profiles.
   Hardware validation and timing remain open.
+- The [GPU-free evaluation note](docs/gpu-free-evaluation.md) finds no
+  simulator that yields `sm_89` timings. Simulator counters may later drive
+  feedback or an `estimated` cost model. Performance still needs hardware.
 - Benchmark correct candidates with CUDA events, warmups, repeated samples, and
   summary statistics.
 - Record environment and toolchain metadata needed to interpret results.

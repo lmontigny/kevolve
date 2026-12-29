@@ -169,6 +169,7 @@ Passing builds on `main` publish to GitHub Pages.
 See [PROJECT.md](PROJECT.md),
 [the compiler-level and benchmark note](docs/compiler-levels-and-benchmarks.md),
 [the kernel optimization research landscape](docs/kernel-optimization-landscape.md),
+[the GPU-free evaluation note](docs/gpu-free-evaluation.md),
 and [the attention design note](docs/attention-landscape.md) for details.
 
 ## License
