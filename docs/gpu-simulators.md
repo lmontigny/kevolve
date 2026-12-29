@@ -20,6 +20,28 @@ The checker initializes outputs to NaN. The no-op leaves the first element
 unwritten, so the checker must return its numerical mismatch code (2).
 A driver error, timeout or successful no-op fails the test.
 
+## Checking a new simulator
+
+Start with the unmodified host program. A CUDA source translator, a successful
+link or a driver stub returning success cannot establish numerical correctness.
+The checker uses NVIDIA's [cuFuncGetParamInfo](https://docs.nvidia.com/cuda/cuda-driver-api/group__CUDA__EXEC.html)
+to validate argument sizes and count before passing host pointers to the driver.
+Keep this check enabled even for a PTX interpreter.
+
+The simulation job compiles two more device-only controls alongside the
+baseline and no-op. Both must exit 1 with the corresponding diagnostic.
+
+| Fixture | Failure the checker must identify |
+| --- | --- |
+| [Wrong size](../tests/fixtures/rmsnorm_wrong_size.cu) | Argument 5 is a double where the host supplies a float. |
+| [Extra argument](../tests/fixtures/rmsnorm_extra_arg.cu) | The driver reports a seventh parameter after six valid ones. |
+
+This catches missing or incorrect parameter metadata. A type change that
+preserves argument sizes needs other checks. The numerical no-op control must
+still exit 2 and report the NaN at index zero of the first case.
+
+## Rubin binary limitation
+
 On Rubin, the simulator reported an out-of-allocation `LDG.E` read in warp 0,
 lane 0 at instruction offset `0xa80` with default optimization and `0x13a0`
 with optimization disabled. Both runs returned CUDA error 700 at synchronization.
@@ -67,3 +89,22 @@ and does not test the native binary path.
 | [Accel-Sim](https://github.com/accel-sim/accel-sim-framework) | How do architectural changes affect an existing instruction trace? | Collecting new SASS traces normally needs NVIDIA hardware. |
 | [cuda4cpu](https://github.com/javier-cabezas/cuda4cpu) | Can a CPU compiler and debugger catch source-level mistakes? | Uses a different compilation path from the cubin checker. |
 | [mvcc](https://github.com/doximity/mvcc) | Can we test a port on Apple silicon through Metal? | Its runtime cannot load the existing NVIDIA cubins. |
+
+### Driver source review
+
+These are findings from the linked revisions, without executing their drivers.
+They describe what to check before trying a full build. A missing definition
+in one source file does not rule out another implementation or a later fix.
+
+| Alternative | What we found | Next check |
+| --- | --- | --- |
+| [VGRE](https://github.com/etienne0114/vgre/blob/3dd90a7854c77c54063cbfc92da836e6280bc312/src/api/cuda_driver/cuda_driver_module.cpp) | The module loader distinguishes PTX from machine-code-only input. We found no parameter query in its module implementation. | Check driver exports for `cuFuncGetParamInfo` before trying PTX on Apple silicon. |
+| [CuMetal](https://github.com/Lulzx/cuda-metal/blob/efb12ad7b1db5e9044598c0097a9a1191eb0639f/runtime/driver/cuda_driver.cpp) | The Apple GPU path implements module loading and kernel launch. We found `cuFuncGetAttribute` but no `cuFuncGetParamInfo` in the driver file. | Verify parameter metadata support before testing a Metal translation. |
+| [FlashGPU-Sim](https://github.com/FlashGPU-Sim/FlashGPU-Sim/blob/ad8ff9322021935f1b6c9a2db3cc8a94ab2c1708/libcuda/cuda_runtime_api.cc#L5565-L5571) | Primary-context retain and [setting the current context](https://github.com/FlashGPU-Sim/FlashGPU-Sim/blob/ad8ff9322021935f1b6c9a2db3cc8a94ab2c1708/libcuda/cuda_runtime_api.cc#L5661-L5667) warn that they are unimplemented and return success. | Verify actual context creation and parameter inspection before trusting launches. |
+| [GPGPU-Sim](https://github.com/gpgpu-sim/gpgpu-sim_distribution/blob/c3eeb6d19016960ab66789efdd8a3200cc30222a/libcuda/cuda_runtime_api.cc#L4773-L4823) | Both `cuModuleLoad` and `cuModuleGetFunction` warn and return success without setting the output handles. | Look for a working driver module path before running the checker. |
+
+Of these options, PantheonSim remains the one with a demonstrated B300
+baseline and numerical rejection in this repository. None of these source
+reviews establishes a replacement for the Rubin binary path. For a new
+version, record the driver revision, compiler, profile and format, then
+require the baseline and all three controls before reporting a pass.
