@@ -19,6 +19,8 @@
 
 ## Project tracking
 
+- [ ] Linked the relevant [tracker task](https://github.com/lmontigny/kevolve/issues/15)
+      if applicable. Use `Refs #N` for stacked work and `Closes #N` when a PR into main completes it.
 - [ ] Reviewed `status.json` and updated progress, date and next task where needed.
 - [ ] Regenerated `STATUS.md` with `python3 scripts/project_status.py` if needed.
 - [ ] `PLAN.md` is updated if milestone scope or status changed.

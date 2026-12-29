@@ -18,7 +18,7 @@ on:
       - kernels/rmsnorm/candidate.cu
       - src/kevolve/*.py
       - src/kevolve/harness/**
-      - tests/fixtures/rmsnorm_noop.cu
+      - tests/fixtures/rmsnorm_*.cu
 
 permissions:
   contents: read
@@ -41,7 +41,7 @@ jobs:
         with:
           persist-credentials: false
       - run: bash .github/scripts/install-cuda.sh 13.4.3
-      - name: Run the fixed checker with baseline and negative control
+      - name: Check the baseline, unwritten outputs and invalid signatures
         env:
           PROFILE: ${{ matrix.profile }}
           MODE: ${{ matrix.mode }}

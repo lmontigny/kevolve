@@ -71,12 +71,21 @@ echo "Simulated $VGPU_GPU / $arch ${flags[*]} baseline"
 nvcc --std=c++17 -arch="$arch" "${flags[@]}" kernels/rmsnorm/candidate.cu -o "$work/candidate.cubin"
 run_checker | tee "$work/baseline.log"
 grep -Fxq "RMSNorm verified" "$work/baseline.log"
-echo "Simulated $VGPU_GPU / $arch negative control"
-nvcc --std=c++17 -arch="$arch" "${flags[@]}" tests/fixtures/rmsnorm_noop.cu -o "$work/candidate.cubin"
-result=0
-run_checker || result=$?
-if [[ $result != 2 ]]; then
-  echo "Expected numerical mismatch (exit 2), got $result" >&2
-  exit 1
-fi
-echo "Simulated check passed: baseline accepted and no-op rejected. No hardware measurement."
+
+# A driver failure also exits 1. Require the exact signature diagnostic.
+expect_rejection() {
+  local fixture=$1 expected=$2 diagnostic=$3 result=0
+  echo "Simulated $VGPU_GPU / $arch negative control: $fixture"
+  nvcc --std=c++17 -arch="$arch" "${flags[@]}" "tests/fixtures/$fixture.cu" -o "$work/candidate.cubin"
+  run_checker > "$work/$fixture.log" 2>&1 || result=$?
+  cat "$work/$fixture.log"
+  if [[ $result != "$expected" ]] || ! grep -Eq "$diagnostic" "$work/$fixture.log"; then
+    echo "$fixture: expected exit $expected and $diagnostic, got exit $result" >&2
+    exit 1
+  fi
+}
+
+expect_rejection rmsnorm_noop 2 '^public 1x1 index 0: expected .+, got nan$'
+expect_rejection rmsnorm_wrong_size 1 '^Unexpected size for RMSNorm argument 5$'
+expect_rejection rmsnorm_extra_arg 1 '^Expected exactly six RMSNorm arguments$'
+echo "Simulated baseline passed and all three controls were rejected. No hardware measurement."

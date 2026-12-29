@@ -43,6 +43,12 @@ These instructions apply to the whole repository.
 - Do not commit generated histories, build outputs, caches, or compiled CUDA
   artifacts.
 - Preserve user changes and keep commits focused on the requested milestone.
+- Check the [live roadmap](https://github.com/lmontigny/kevolve/issues/15) for
+  dependencies before starting work. Keep #15 open as the public index.
+- When creating a kevolve issue or PR with maintainer access, add it to the
+  linked GitHub Project with `gh project item-add 4 --owner lmontigny --url URL`.
+  Use Todo for planned issues and In Progress for open PRs. Link the relevant
+  issue and milestone. Keep the review order in #15 current when dependencies change.
 - Update `PROJECT.md` or `PLAN.md` when architectural decisions or milestone
   scope changes.
 - When progress, validation, blockers or priorities change, update `status.json`
