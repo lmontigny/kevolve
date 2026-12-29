@@ -8,8 +8,9 @@ product or service.
 It keeps candidate generation, evaluation, population selection, and experiment
 history separate so each part can be replaced independently.
 
+[Live tracker and review queue](https://github.com/lmontigny/kevolve/issues/15) ·
 [Project website](https://www.lmontigny.com/kevolve/) ·
-[Current milestone and next steps](STATUS.md) ·
+[Status on main](STATUS.md) ·
 [Implementation plan](PLAN.md)
 
 ## Try it locally
