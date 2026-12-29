@@ -20,7 +20,11 @@ SERIAL = Candidate.from_source((WORKLOAD / "candidate.cu").read_text())
 
 class MutationTests(unittest.TestCase):
     def run_cli(self, *flags):
-        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            contextlib.redirect_stdout(io.StringIO()),
+            patch("kevolve.evaluator.run_probe", return_value={"available": False}),
+        ):
             path = Path(tmp) / "history.json"
             code = main([
                 "optimize", str(WORKLOAD), "--generator", "rmsnorm",

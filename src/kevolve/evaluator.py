@@ -13,6 +13,7 @@ import time
 from collections.abc import Callable, Sequence
 from typing import Protocol
 
+from kevolve.environment import ProbeResult, file_digests, run_probe
 from kevolve.models import Candidate, EvaluationResult, EvaluationStatus, JsonValue
 
 
@@ -20,6 +21,10 @@ class Evaluator(Protocol):
     """Evaluate candidate source against an evaluator-owned fixed harness."""
 
     def evaluate(self, candidate: Candidate) -> EvaluationResult:
+        ...
+
+    def environment(self) -> dict[str, JsonValue]:
+        """Describe the backend, tools and fixed files needed to interpret results."""
         ...
 
 
@@ -39,6 +44,13 @@ class MockEvaluator:
 
     def __init__(self, *, seed: int = 0) -> None:
         self._seed = seed
+
+    def environment(self) -> dict[str, JsonValue]:
+        return {
+            "backend": "mock",
+            "seed": self._seed,
+            "note": "synthetic scores; no compiler or GPU is involved",
+        }
 
     def evaluate(self, candidate: Candidate) -> EvaluationResult:
         for marker, status in self._FAILURE_MARKERS:
@@ -69,6 +81,10 @@ class MockEvaluator:
 
 
 CommandRunner = Callable[..., subprocess.CompletedProcess[str]]
+Probe = Callable[[list[str]], ProbeResult]
+
+_HARNESS = Path(__file__).resolve().parent / "harness"
+_GPU_QUERY = "name,driver_version,compute_cap,memory.total"
 
 
 class CudaEvaluator:
@@ -85,6 +101,7 @@ class CudaEvaluator:
         timeout_seconds: float = 60.0,
         nvcc: str | Path | None = None,
         runner: CommandRunner | None = None,
+        probe: Probe | None = None,
     ) -> None:
         if not self._ARCHITECTURE_PATTERN.fullmatch(architecture):
             raise ValueError("architecture must use the form sm_89")
@@ -97,6 +114,32 @@ class CudaEvaluator:
         self._timeout_seconds = timeout_seconds
         self._nvcc = str(nvcc) if nvcc is not None else None
         self._runner = runner or subprocess.run
+        self._probe = probe or run_probe
+
+    def environment(self) -> dict[str, JsonValue]:
+        """Record compiler, driver and GPU details. Probe failures are data."""
+        nvcc = self._nvcc or shutil.which("nvcc")
+        description: dict[str, JsonValue] = {
+            "backend": "cuda",
+            "architecture": self._architecture,
+            "verify_rmsnorm": self._verify_rmsnorm,
+            "timeout_seconds": self._timeout_seconds,
+            "nvcc": (
+                self._probe([nvcc, "--version"])
+                if nvcc
+                else {"tool": "nvcc", "available": False}
+            ),
+            "gpus": self._probe(
+                ["nvidia-smi", f"--query-gpu={_GPU_QUERY}", "--format=csv,noheader"]
+            ),
+        }
+        if self._verify_rmsnorm:
+            description["harness_sha256"] = file_digests(
+                {name: _HARNESS / name for name in ("rmsnorm.hpp", "verify.cu")}
+            )
+        description["nvcc_release"] = _nvcc_release(description["nvcc"])
+        description["gpu_list"] = _gpu_list(description["gpus"])
+        return description
 
     def evaluate(self, candidate: Candidate) -> EvaluationResult:
         nvcc = self._nvcc or shutil.which("nvcc")
@@ -194,7 +237,7 @@ class CudaEvaluator:
     ) -> EvaluationStatus:
         # Only the installed package supplies host code. The workload supplies
         # device code via candidate.cubin, never a harness path or a host object.
-        harness = Path(__file__).resolve().parent / "harness" / "verify.cu"
+        harness = _HARNESS / "verify.cu"
         build = [nvcc, "--std=c++17", str(harness), "-lcuda", "-o", "verify"]
         stage = "harness_build"
         try:
@@ -290,3 +333,24 @@ class CudaEvaluator:
         if isinstance(value, bytes):
             return value.decode("utf-8", errors="replace")
         return value
+
+
+def _nvcc_release(probe: JsonValue) -> str | None:
+    """Extract e.g. "13.4, V13.4.92" from `nvcc --version` output."""
+    if not isinstance(probe, dict) or probe.get("returncode") != 0:
+        return None
+    match = re.search(r"release ([^\n]+)", str(probe.get("stdout", "")))
+    return match.group(1).strip() if match else None
+
+
+def _gpu_list(probe: JsonValue) -> list[JsonValue]:
+    """Parse `nvidia-smi --query-gpu` CSV rows. Empty when no GPU is visible."""
+    if not isinstance(probe, dict) or probe.get("returncode") != 0:
+        return []
+    keys = _GPU_QUERY.split(",")
+    gpus: list[JsonValue] = []
+    for line in str(probe.get("stdout", "")).splitlines():
+        values = [value.strip() for value in line.split(",")]
+        if len(values) == len(keys):
+            gpus.append(dict(zip(keys, values)))
+    return gpus

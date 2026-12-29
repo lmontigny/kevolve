@@ -58,6 +58,10 @@ until the first end-to-end CUDA workflow is established.
   is used for local development; CUDA evaluation is added later.
 - **Evolution engine**: generates, evaluates, records, ranks, and selects.
 - **Experiment history**: append-only JSON records for an optimization run.
+  Version 2 adds an `environment` block: interpreter and OS, plus the
+  evaluator's own description (for CUDA: `nvcc` release, `nvidia-smi` GPU,
+  driver and compute capability, target architecture and fixed-harness
+  SHA-256 digests). Host names, user names and tool paths are omitted.
 
 Real evaluators will report correctness, CUDA-event timing, and compiler data
 such as PTX, registers, shared memory, and spills. The milestone-1 mock evaluator
