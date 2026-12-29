@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Simulation only. No benchmark, kevolve score or hardware history.
+set -euo pipefail
+case "$1" in
+  rtx4090) arch=sm_89 ;;
+  b300) arch=sm_103 ;;
+  vr200) arch=sm_107 ;;
+  *) echo "Unknown simulator profile" >&2; exit 1 ;;
+esac
+case "$1/$2" in
+  rtx4090/cubin|b300/cubin|vr200/cubin) flags=(--cubin) ;;
+  vr200/ptx) flags=(--ptx) ;;
+  vr200/cubin-O0) flags=(--cubin --ptxas-options=-O0) ;;
+  *) echo "Unknown simulation mode" >&2; exit 1 ;;
+esac
+
+export VGPU_GPU="nvidia/$1"
+export VGPU_DEVICE_COUNT=1
+sim="$RUNNER_TEMP/pantheonsim-build"
+asset=pantheonsim-0.2.3-linux-x86_64-ubuntu24.04-cuda13.0-5720ea1f13a9c40df947.tar.gz
+digest=7cf7ec382a007e4b86f79eebcf9d4e0867466fa8845ac037cb2f8b962a09de58
+mkdir "$sim"
+curl --fail --silent --show-error --location --retry 3 \
+  "https://github.com/pantheongpu/pantheonsim/releases/download/v0.2.3/$asset" \
+  -o "$sim/$asset"
+printf '%s  %s\n' "$digest" "$sim/$asset" | sha256sum --check
+tar -xzf "$sim/$asset" -C "$sim"
+"$sim/vgpu" info --gpu "$VGPU_GPU"
+nvcc --version
+
+work=$(mktemp -d "$RUNNER_TEMP/rmsnorm.XXXXXXXX")
+# Build only the trusted host with the driver API. Candidate code stays device-only.
+c++ -std=c++17 -x c++ -I"$CUDA_ROOT/include" src/kevolve/harness/verify.cu \
+  -L"$sim" -lcuda -o "$work/verify"
+run_checker() (
+  cd "$work"
+  LD_LIBRARY_PATH="$sim:$sim/shim" timeout 90 ./verify
+)
+
+# cuModuleLoad detects the format from the bytes. Keep the checker's single
+# fixed filename even for the explicitly labelled PTX experiment.
+echo "Simulated $VGPU_GPU / $arch ${flags[*]} baseline"
+nvcc --std=c++17 -arch="$arch" "${flags[@]}" kernels/rmsnorm/candidate.cu -o "$work/candidate.cubin"
+run_checker | tee "$work/baseline.log"
+grep -Fxq "RMSNorm verified" "$work/baseline.log"
+echo "Simulated $VGPU_GPU / $arch negative control"
+nvcc --std=c++17 -arch="$arch" "${flags[@]}" tests/fixtures/rmsnorm_noop.cu -o "$work/candidate.cubin"
+result=0
+run_checker || result=$?
+if [[ $result != 2 ]]; then
+  echo "Expected numerical mismatch (exit 2), got $result" >&2
+  exit 1
+fi
+echo "Simulated check passed: baseline accepted and no-op rejected. No hardware measurement."

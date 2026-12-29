@@ -1,0 +1,46 @@
+name: RMSNorm simulation
+
+on:
+  workflow_dispatch:
+    inputs:
+      rubin_mode:
+        description: Rubin module format (native cubins currently fail in PantheonSim)
+        type: choice
+        options: [ptx, cubin, cubin-O0]
+        default: ptx
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/simulation.yml
+      - .github/scripts/install-cuda.sh
+      - .github/scripts/simulate-rmsnorm.sh
+      - kernels/rmsnorm/candidate.cu
+      - src/kevolve/harness/**
+      - tests/fixtures/rmsnorm_noop.cu
+
+permissions:
+  contents: read
+
+jobs:
+  simulate:
+    name: Simulated RMSNorm / ${{ matrix.profile }} / ${{ matrix.mode }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {profile: rtx4090, mode: cubin}
+          - {profile: b300, mode: cubin}
+          - profile: vr200
+            mode: ${{ inputs.rubin_mode || 'ptx' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash .github/scripts/install-cuda.sh 13.4.3
+      - name: Run the fixed checker with baseline and negative control
+        env:
+          PROFILE: ${{ matrix.profile }}
+          MODE: ${{ matrix.mode }}
+        run: bash .github/scripts/simulate-rmsnorm.sh "$PROFILE" "$MODE"
