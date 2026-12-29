@@ -11,8 +11,10 @@ import uuid
 from kevolve.engine import EvolutionConfig, EvolutionEngine
 from kevolve.evaluator import CudaEvaluator, MockEvaluator
 from kevolve.history import JsonHistoryStore
-from kevolve.models import Candidate
-from kevolve.mutation import DeterministicMutationGenerator
+from kevolve.models import Candidate, EvaluationStatus
+from kevolve.mutation import DeterministicMutationGenerator, MutationGenerator
+from kevolve.ollama import OllamaSelector
+from kevolve.rmsnorm import RmsnormGenerator, TUNINGS
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -28,6 +30,14 @@ def build_parser() -> argparse.ArgumentParser:
     optimize.add_argument("--iterations", type=int, default=30)
     optimize.add_argument("--population", type=int, choices=range(1, 6), default=5)
     optimize.add_argument("--seed", type=int, default=0)
+    optimize.add_argument(
+        "--generator", choices=("smoke", "rmsnorm"), default="smoke",
+        help="use smoke for mock tests or rmsnorm for CUDA block mutations",
+    )
+    optimize.add_argument(
+        "--ollama-model",
+        help="ask Ollama on 127.0.0.1:11434 to choose RMSNorm mutations",
+    )
     optimize.add_argument(
         "--backend",
         choices=("mock", "cuda"),
@@ -66,9 +76,12 @@ def _new_run_id() -> str:
 def optimize(args: argparse.Namespace) -> int:
     if args.iterations < 0:
         raise ValueError("--iterations must not be negative")
-    if args.backend == "cuda" and args.iterations != 0:
+    if args.ollama_model is not None and args.generator != "rmsnorm":
+        raise ValueError("--ollama-model requires --generator rmsnorm")
+    if args.backend == "cuda" and args.iterations and args.generator == "smoke":
         raise ValueError(
-            "CUDA compile-only and verification runs require --iterations 0"
+            "CUDA compile-only and verification runs require --iterations 0 "
+            "or --generator rmsnorm"
         )
     workload = args.workload.resolve()
     if args.verify_rmsnorm and (args.backend != "cuda" or workload.name != "rmsnorm"):
@@ -84,6 +97,23 @@ def optimize(args: argparse.Namespace) -> int:
     run_id = _new_run_id()
     history_path = args.history or Path(".kevolve") / "runs" / f"{run_id}.json"
     initial = Candidate.from_source(candidate_path.read_text(encoding="utf-8"))
+    generator: MutationGenerator
+    gate = None
+    if args.generator == "rmsnorm":
+        if workload.name != "rmsnorm" or args.variant not in (None, "block"):
+            raise ValueError("--generator rmsnorm requires the serial or block RMSNorm kernel")
+        template = (workload / "variants" / "block.cu").read_text(encoding="utf-8")
+        limit = len(TUNINGS) - int(initial.source == template)
+        if args.iterations > limit:
+            raise ValueError(f"at most {limit} RMSNorm mutations available from this seed")
+        generator = RmsnormGenerator(
+            template, seed=args.seed,
+            selector=OllamaSelector(args.ollama_model) if args.ollama_model else None,
+        )
+        if args.backend == "cuda":
+            gate = EvaluationStatus.VERIFIED if args.verify_rmsnorm else EvaluationStatus.COMPILED
+    else:
+        generator = DeterministicMutationGenerator(seed=args.seed)
     evaluator = (
         MockEvaluator(seed=args.seed)
         if args.backend == "mock"
@@ -94,17 +124,32 @@ def optimize(args: argparse.Namespace) -> int:
         )
     )
     engine = EvolutionEngine(
-        generator=DeterministicMutationGenerator(seed=args.seed),
+        generator=generator,
         evaluator=evaluator,
         history_store=JsonHistoryStore(history_path),
         config=EvolutionConfig(
             iterations=args.iterations,
             population_size=args.population,
+            advance_on=gate,
         ),
     )
-    outcome = engine.run(initial, workload=workload, run_id=run_id)
+    outcome = engine.run(
+        initial, workload=workload, run_id=run_id,
+        mutation_config={
+            "generator": args.generator, "seed": args.seed,
+            "ollama_model": args.ollama_model, "variant": args.variant,
+        },
+    )
     print(f"history: {history_path}")
     print(f"attempts: {len(outcome.history.attempts)}")
+    if args.generator == "rmsnorm":
+        for record in outcome.history.attempts:
+            identity = record.candidate["candidate_id"] if record.candidate else "-"
+            print(f"{record.iteration:2}  {identity}  {record.status}")
+        if gate is not None:
+            passed = sum(item.status == gate.value for item in outcome.history.attempts)
+            print(f"{gate.value}: {passed}/{len(outcome.history.attempts)}; benchmark: not run")
+            return int(passed != args.iterations + 1)
     if args.backend == "cuda":
         attempt = outcome.history.attempts[0]
         if attempt.status == "verified":

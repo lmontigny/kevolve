@@ -1,0 +1,121 @@
+import contextlib
+import io
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+from kevolve.cli import main
+from kevolve.models import Candidate
+from kevolve.ollama import OllamaSelector
+from kevolve.rmsnorm import DEFAULT, RmsnormGenerator, TUNINGS
+
+
+WORKLOAD = Path(__file__).resolve().parents[1] / "kernels" / "rmsnorm"
+BLOCK = (WORKLOAD / "variants" / "block.cu").read_text()
+SERIAL = Candidate.from_source((WORKLOAD / "candidate.cu").read_text())
+
+
+class MutationTests(unittest.TestCase):
+    def run_cli(self, *flags):
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+            path = Path(tmp) / "history.json"
+            code = main([
+                "optimize", str(WORKLOAD), "--generator", "rmsnorm",
+                "--history", str(path), *flags,
+            ])
+            return code, json.loads(path.read_text())
+
+    def test_exhaustive_search_is_reproducible_and_only_changes_tuning(self):
+        code, history = self.run_cli("--iterations", "32", "--seed", "17")
+        self.assertEqual(code, 0)
+        self.assertEqual(history["config"]["mutation"]["seed"], 17)
+        attempts = history["attempts"]
+        self.assertEqual(len(attempts), 33)
+        self.assertEqual(attempts[0]["candidate"], SERIAL.to_dict())
+        self.assertEqual(attempts[1]["candidate"]["source"], BLOCK)
+        sources = [a["candidate"]["source"] for a in attempts[1:]]
+        self.assertEqual(len(set(sources)), 32)
+        self.assertEqual(set(sources), {
+            BLOCK.replace(DEFAULT.constants(), tuning.constants()) for tuning in TUNINGS
+        })
+        self.assertEqual(len(history["final_population"]), 5)
+        self.assertTrue(all(a["evaluation"]["is_mock"] for a in attempts))
+        _, replay = self.run_cli("--iterations", "32", "--seed", "17")
+        self.assertEqual(attempts, replay["attempts"])
+
+    def test_block_seed_excludes_itself_and_rejects_excess_budget(self):
+        _, history = self.run_cli("--variant", "block", "--iterations", "31")
+        self.assertEqual(len({a["candidate"]["candidate_id"] for a in history["attempts"]}), 32)
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            self.run_cli("--variant", "block", "--iterations", "32")
+        with self.assertRaises(ValueError):
+            RmsnormGenerator("unexpected template")
+
+    def test_cuda_compilation_advances_without_creating_scores(self):
+        success = subprocess.CompletedProcess([], 0, "", "")
+        with (
+            patch("kevolve.evaluator.shutil.which", return_value="nvcc"),
+            patch("kevolve.evaluator.subprocess.run", return_value=success),
+        ):
+            code, data = self.run_cli("--backend", "cuda", "--iterations", "4")
+        self.assertEqual(code, 0)
+        self.assertEqual(data["final_population"], [])
+        self.assertEqual(data["config"]["advance_on"], "compiled")
+        for i, attempt in enumerate(data["attempts"]):
+            self.assertEqual(attempt["candidate"]["generation"], i)
+            self.assertIsNone(attempt["evaluation"]["score"])
+            self.assertEqual(attempt["status"], "compiled")
+            if i:
+                previous = data["attempts"][i - 1]["candidate"]
+                self.assertEqual(attempt["parent_candidate_id"], previous["candidate_id"])
+
+    def test_verification_failure_and_model_error_preserve_last_verified_parent(self):
+        ok = subprocess.CompletedProcess([], 0, "", "")
+        passed = subprocess.CompletedProcess([], 0, "RMSNorm verified\n", "")
+        wrong = subprocess.CompletedProcess([], 2, "", "mismatch at index 0")
+        select = Mock(side_effect=[0, 0, TimeoutError("timeout"), 0])
+        with (
+            patch("kevolve.cli.OllamaSelector", return_value=select),
+            patch("kevolve.evaluator.shutil.which", return_value="nvcc"),
+            patch("kevolve.evaluator.subprocess.run", side_effect=[
+                ok, ok, passed, ok, ok, passed, ok, ok, wrong, ok, ok, passed,
+            ]),
+        ):
+            code, data = self.run_cli(
+                "--backend", "cuda", "--verify-rmsnorm", "--iterations", "4",
+                "--ollama-model", "test",
+            )
+        self.assertEqual(code, 1)
+        self.assertEqual(data["final_population"], [])
+        attempts = data["attempts"]
+        self.assertEqual([a["status"] for a in attempts], [
+            "verified", "verified", "incorrect", "mutation_error", "verified",
+        ])
+        for attempt in attempts[2:]:
+            self.assertEqual(attempt["parent_candidate_id"], attempts[1]["candidate"]["candidate_id"])
+        self.assertIn("mismatch at index 0", select.call_args_list[2].args[0])
+        self.assertIn("mutation_error", select.call_args_list[3].args[0])
+        self.assertIn("timeout", attempts[3]["error"])
+
+    def test_ollama_replies_are_data_only(self):
+        with patch("kevolve.ollama.HTTPConnection") as connection:
+            response = connection.return_value.getresponse.return_value
+            response.status = 200
+            selector = OllamaSelector("example")
+            generator = RmsnormGenerator(BLOCK, selector=selector)
+            for invalid in [True, -1, 32, "0", "#include <evil>"]:
+                response.read.return_value = json.dumps({"response": json.dumps({"choice": invalid})})
+                with self.assertRaises(ValueError):
+                    generator.generate(SERIAL, iteration=1, feedback={})
+            response.read.return_value = json.dumps({"response": '{"choice": 0, "path": "verify.cu"}'})
+            with self.assertRaises(ValueError):
+                generator.generate(SERIAL, iteration=1, feedback={})
+            response.read.return_value = json.dumps({"response": '{"choice": 0}'})
+            self.assertEqual(generator.generate(SERIAL, iteration=1, feedback={}), BLOCK)
+            connection.assert_called_with("127.0.0.1", 11434, timeout=60)
+            request = connection.return_value.request.call_args.args
+            self.assertEqual(request[:2], ("POST", "/api/generate"))
+            self.assertIn("rmsnorm_candidate", json.loads(request[2])["prompt"])

@@ -16,6 +16,7 @@ on:
       - .github/scripts/simulate-rmsnorm.sh
       - kernels/rmsnorm/variants/block.cu
       - kernels/rmsnorm/candidate.cu
+      - src/kevolve/*.py
       - src/kevolve/harness/**
       - tests/fixtures/rmsnorm_noop.cu
 
@@ -45,3 +46,10 @@ jobs:
           PROFILE: ${{ matrix.profile }}
           MODE: ${{ matrix.mode }}
         run: bash .github/scripts/simulate-rmsnorm.sh "$PROFILE" "$MODE"
+      - name: Archive generated kernels, compile history and simulator logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rmsnorm-screen-${{ matrix.profile }}-${{ matrix.mode }}
+          path: ${{ runner.temp }}/rmsnorm-screen/
+          retention-days: 14
