@@ -32,6 +32,20 @@ DEFAULT = Tuning(8, 1, False)
 TUNINGS = tuple(Tuning(*values) for values in product((1, 2, 4, 8), (1, 2, 4, 8), (False, True)))
 
 
+def _model_feedback(feedback: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
+    """Keep held-out seeds, inputs, and host commands in local history only."""
+    keys = ("architecture", "compilation", "correctness", "benchmark", "last_failure")
+    result = {key: feedback[key] for key in keys if key in feedback}
+    if feedback.get("compilation") == "nvcc_failed":
+        result["compiler_error"] = str(feedback.get("stderr", ""))[:2000]
+    run = feedback.get("harness_run")
+    if isinstance(run, dict):
+        diagnostic = str(run.get("stderr", ""))
+        if diagnostic.startswith("public "):
+            result["public_mismatch"] = diagnostic[:256]
+    return result
+
+
 class RmsnormGenerator:
     """One run's proposals. Only a validated index can influence device source."""
 
@@ -69,6 +83,7 @@ class RmsnormGenerator:
         index = 0
         if self.selector is not None:
             previous = self.tuning_for(str(feedback.get("last_failed_id")))
+            diagnostics = feedback.get("last_diagnostics")
             prompt = (
                 "Choose an untested RMSNorm configuration for a fixed 256-thread "
                 "CUDA block. Balance parallelism, independent FP32 accumulators "
@@ -77,7 +92,10 @@ class RmsnormGenerator:
                 "zero-based integer choice.\n"
                 + json.dumps({
                     "parent": parent.source,
-                    "feedback": feedback,
+                    "feedback": _model_feedback(feedback),
+                    "last_diagnostics": (
+                        _model_feedback(diagnostics) if isinstance(diagnostics, dict) else None
+                    ),
                     "failed_tuning": previous._asdict() if previous else None,
                     "choices": [choice._asdict() for choice in choices],
                 })

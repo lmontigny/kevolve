@@ -98,7 +98,7 @@ class MutationTests(unittest.TestCase):
     def test_verification_failure_and_model_error_preserve_last_verified_parent(self):
         ok = subprocess.CompletedProcess([], 0, "", "")
         passed = subprocess.CompletedProcess([], 0, "RMSNorm verified\n", "")
-        wrong = subprocess.CompletedProcess([], 2, "", "mismatch at index 0")
+        wrong = subprocess.CompletedProcess([], 2, "", "public mismatch at index 0")
         select = Mock(side_effect=[0, 0, TimeoutError("timeout"), 0])
         with (
             patch("kevolve.cli.OllamaSelector", return_value=select),
@@ -120,9 +120,25 @@ class MutationTests(unittest.TestCase):
         for attempt in attempts[2:]:
             self.assertEqual(attempt["parent_candidate_id"], attempts[1]["candidate"]["candidate_id"])
         self.assertIn("mismatch at index 0", select.call_args_list[2].args[0])
+        self.assertNotIn("held_out_seed", select.call_args_list[2].args[0])
         self.assertIn('"failed_tuning": {', select.call_args_list[2].args[0])
         self.assertIn("mutation_error", select.call_args_list[3].args[0])
         self.assertIn("timeout", attempts[3]["error"])
+
+    def test_held_out_diagnostics_stay_local(self):
+        select = Mock(return_value=0)
+        generator = RmsnormGenerator(BLOCK, selector=select)
+        generator.generate(SERIAL, iteration=1, feedback={
+            "held_out_seed": "private-seed",
+            "last_diagnostics": {
+                "held_out_seed": "private-seed",
+                "harness_run": {"stderr": "held-out private-input"},
+                "correctness": "failed",
+            },
+        })
+        prompt = select.call_args.args[0]
+        self.assertNotIn("private-", prompt)
+        self.assertIn('"correctness": "failed"', prompt)
 
     def test_ollama_replies_are_data_only(self):
         with patch("kevolve.ollama.HTTPConnection") as connection:

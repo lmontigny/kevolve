@@ -28,6 +28,7 @@ All 32 generated RMSNorm kernels passed the fixed checker in simulation on Ada, 
 - GPU-free CUDA compilation for sm_89 with PTX, cubins and compiler diagnostics in CI (PR #5).
 - Simulated RMSNorm baseline and no-op controls on Ada and B300 cubins and Rubin PTX (PR #6).
 - Parallel RMSNorm block reduction with warp shuffles and shared memory, selectable with --variant block.
+- Four seeded held-out RMSNorm cases in addition to the five public shapes (PR #11).
 - Seeded RMSNorm mutations across 32 settings, optional Ollama selection and unscored CUDA screening with failure history.
 
 ## Validation
