@@ -36,6 +36,11 @@ def _model_feedback(feedback: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
     """Keep held-out seeds, inputs, and host commands in local history only."""
     keys = ("architecture", "compilation", "correctness", "benchmark", "last_failure")
     result = {key: feedback[key] for key in keys if key in feedback}
+    timing = feedback.get("timing")
+    if feedback.get("benchmark") == "measured" and isinstance(timing, dict):
+        result["timing"] = {
+            key: timing[key] for key in ("gpu", "rows", "width", "median_ms")
+        }
     if feedback.get("compilation") == "nvcc_failed":
         result["compiler_error"] = str(feedback.get("stderr", ""))[:2000]
     run = feedback.get("harness_run")
@@ -88,7 +93,7 @@ class RmsnormGenerator:
                 "Choose an untested RMSNorm configuration for a fixed 256-thread "
                 "CUDA block. Balance parallelism, independent FP32 accumulators "
                 "and shuffle cost. Butterfly uses XOR instead of down shuffles. "
-                "No hardware timing is available. Return only JSON with the "
+                "Minimize median_ms when hardware timing is available. Return only JSON with the "
                 "zero-based integer choice.\n"
                 + json.dumps({
                     "parent": parent.source,

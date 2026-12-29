@@ -101,7 +101,8 @@ The [block variant](kernels/rmsnorm/variants/block.cu) distributes columns
 across 256 threads per row. Each warp reduces its sum of squares with
 shuffles. The first warp combines the eight partial sums in shared memory,
 then the whole block writes the normalized row. Both use the same fixed
-launch and numerical tolerances. A hardware speedup remains unmeasured.
+launch and numerical tolerances. See the [H100 and B200 comparison](docs/modal-h100-b200.md)
+and the [Tesla T4 sweep](docs/modal-t4.md).
 
 On a Linux CUDA machine, run the fixed checker against the baseline with
 
@@ -124,6 +125,35 @@ source in JSON history. For actual CUDA compilation, compare `rmsnorm.*` and
 The [checker guide](kernels/rmsnorm/harness/README.md) covers prerequisites,
 cases, tolerances and a negative control. A `verified` result has no timing
 score and stays outside the search population.
+
+### Rank candidates with CUDA events
+
+On a Linux machine with a physical NVIDIA GPU, set the target to its native
+architecture. This example uses an RTX 4070 Super.
+
+```bash
+kevolve optimize kernels/rmsnorm --backend cuda --architecture sm_89 \
+  --generator rmsnorm --iterations 6 --benchmark-rmsnorm
+```
+
+On a Mac with a configured Modal CLI, choose **one** of these commands.
+Each uses one billable GPU. No local CUDA installation is needed.
+
+```bash
+modal run scripts/modal_rmsnorm.py --gpu T4 --iterations 3
+modal run scripts/modal_rmsnorm.py --gpu H100 --iterations 3
+modal run scripts/modal_rmsnorm.py --gpu B200 --iterations 3
+```
+
+The [runner](scripts/modal_rmsnorm.py) first rejects a no-op, then runs the
+same hardware CLI on the selected GPU. T4 remains the default. The runner
+uses CUDA 12.8.1, checks the assigned GPU and compiles for `sm_75` (T4),
+`sm_90` (H100) or `sm_100` (B200). It requests an exact H100 to prevent
+[Modal's automatic H200 upgrade](https://modal.com/docs/guide/gpu).
+Results return to `.kevolve/modal/` on your Mac. Add `--verify-only` to
+skip timing. Modal is optional and never runs in CI.
+The [timing protocol](kernels/rmsnorm/harness/README.md#hardware-timing)
+checks correctness before ranking candidates by median kernel time.
 
 For a mock run of the experimental attention scaffold, use
 

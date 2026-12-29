@@ -50,6 +50,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="run the fixed RMSNorm correctness checks after CUDA compilation",
     )
     optimize.add_argument(
+        "--benchmark-rmsnorm", action="store_true",
+        help="verify on a physical GPU and rank by median CUDA event time",
+    )
+    optimize.add_argument(
         "--architecture",
         default="sm_89",
         help="CUDA target architecture (default: sm_89)",
@@ -85,6 +89,8 @@ def optimize(args: argparse.Namespace) -> int:
             "or --generator rmsnorm"
         )
     workload = args.workload.resolve()
+    if args.benchmark_rmsnorm and (args.backend != "cuda" or workload.name != "rmsnorm"):
+        raise ValueError("--benchmark-rmsnorm requires --backend cuda and an rmsnorm workload")
     if args.verify_rmsnorm and (args.backend != "cuda" or workload.name != "rmsnorm"):
         raise ValueError("--verify-rmsnorm requires --backend cuda and an rmsnorm workload")
     candidate_path = workload / "candidate.cu"
@@ -111,7 +117,7 @@ def optimize(args: argparse.Namespace) -> int:
             template, seed=args.seed,
             selector=OllamaSelector(args.ollama_model) if args.ollama_model else None,
         )
-        if args.backend == "cuda":
+        if args.backend == "cuda" and not args.benchmark_rmsnorm:
             gate = EvaluationStatus.VERIFIED if args.verify_rmsnorm else EvaluationStatus.COMPILED
     else:
         generator = DeterministicMutationGenerator(seed=args.seed)
@@ -121,6 +127,7 @@ def optimize(args: argparse.Namespace) -> int:
         else CudaEvaluator(
             architecture=args.architecture,
             verify_rmsnorm=args.verify_rmsnorm,
+            benchmark_rmsnorm=args.benchmark_rmsnorm,
             seed=args.seed,
             timeout_seconds=args.compile_timeout,
         )
@@ -149,14 +156,24 @@ def optimize(args: argparse.Namespace) -> int:
             identity = str(record.candidate["candidate_id"]) if record.candidate else "-"
             tuning = generator.tuning_for(identity)
             details = tuning.label() if tuning else record.error or "baseline"
+            if args.benchmark_rmsnorm and record.evaluation and record.status == "success":
+                details += f"  median={record.evaluation['score']:.6f} ms"
             print(f"{record.iteration:2}  {identity}  {record.status}  {details}")
         if gate is not None:
             passed = sum(item.status == gate.value for item in outcome.history.attempts)
             print(f"{gate.value}: {passed}/{len(outcome.history.attempts)}; benchmark: not run")
             return int(passed != args.iterations + 1)
-        if any(item.status != "success" for item in outcome.history.attempts):
+        if args.backend == "mock" and any(item.status != "success" for item in outcome.history.attempts):
             print("Mock run had failures. See history for details.")
             return 1
+    if args.benchmark_rmsnorm:
+        if len(outcome.population):
+            best = outcome.population.best
+            print(f"best: {best.candidate.candidate_id}  median={best.score:.6f} ms (CUDA events)")
+        if any(item.status != "success" for item in outcome.history.attempts):
+            print("CUDA benchmark had failures. See history for details.")
+            return 1
+        return 0
     if args.backend == "cuda":
         attempt = outcome.history.attempts[0]
         if attempt.status == "verified":

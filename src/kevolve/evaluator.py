@@ -13,6 +13,7 @@ import time
 from collections.abc import Callable, Sequence
 from typing import Protocol
 
+from kevolve.benchmark import parse_rmsnorm_timing
 from kevolve.environment import ProbeResult, file_digests, run_probe
 from kevolve.models import Candidate, EvaluationResult, EvaluationStatus, JsonValue
 
@@ -88,7 +89,7 @@ _GPU_QUERY = "name,driver_version,compute_cap,memory.total"
 
 
 class CudaEvaluator:
-    """Compile a cubin and optionally check RMSNorm. Neither step scores it."""
+    """Only verified RMSNorm kernels with valid CUDA event timings earn a score."""
 
     _ARCHITECTURE_PATTERN = re.compile(r"sm_[0-9]{2,3}\Z")
 
@@ -97,6 +98,7 @@ class CudaEvaluator:
         *,
         architecture: str = "sm_89",
         verify_rmsnorm: bool = False,
+        benchmark_rmsnorm: bool = False,
         seed: int = 0,
         timeout_seconds: float = 60.0,
         nvcc: str | Path | None = None,
@@ -108,9 +110,12 @@ class CudaEvaluator:
         if not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
             raise ValueError("CUDA compilation timeout must be positive and finite")
         self._architecture = architecture
-        self._verify_rmsnorm = verify_rmsnorm
+        self._verify_rmsnorm = verify_rmsnorm or benchmark_rmsnorm
+        self._benchmark_rmsnorm = benchmark_rmsnorm
         self._seed = seed
         self.metric = "rmsnorm_correctness" if verify_rmsnorm else "compilation_only"
+        if benchmark_rmsnorm:
+            self.metric = "rmsnorm_median_ms"
         self._timeout_seconds = timeout_seconds
         self._nvcc = str(nvcc) if nvcc is not None else None
         self._runner = runner or subprocess.run
@@ -123,6 +128,7 @@ class CudaEvaluator:
             "backend": "cuda",
             "architecture": self._architecture,
             "verify_rmsnorm": self._verify_rmsnorm,
+            "benchmark_rmsnorm": self._benchmark_rmsnorm,
             "timeout_seconds": self._timeout_seconds,
             "nvcc": (
                 self._probe([nvcc, "--version"])
@@ -203,10 +209,15 @@ class CudaEvaluator:
                 duration_seconds=time.monotonic() - started,
             )
 
+        score = None
+        if status is EvaluationStatus.SUCCESS:
+            timing = feedback["timing"]
+            assert isinstance(timing, dict)
+            score = float(timing["median_ms"])
         return EvaluationResult(
             candidate_id=candidate.candidate_id,
             status=status,
-            score=None,
+            score=score,
             metric=self.metric,
             is_mock=False,
             feedback=feedback,
@@ -249,7 +260,10 @@ class CudaEvaluator:
             stage = "harness_run"
             feedback["correctness"] = "error"
             feedback["held_out_seed"] = str(held_out_seed)
-            result = self._run(["./verify", str(held_out_seed)], directory)
+            command = ["./verify", str(held_out_seed)]
+            if self._benchmark_rmsnorm:
+                command.append("--benchmark")
+            result = self._run(command, directory)
             feedback[stage] = self._diagnostics(result)
         except subprocess.TimeoutExpired as exc:
             feedback[stage] = {
@@ -265,6 +279,16 @@ class CudaEvaluator:
         if result.returncode == 2:
             feedback["correctness"] = "failed"
             return EvaluationStatus.INCORRECT
+        if result.returncode == 0 and self._benchmark_rmsnorm:
+            try:
+                feedback["timing"] = parse_rmsnorm_timing(result.stdout, self._architecture)
+            except (ValueError, OverflowError) as exc:
+                feedback["benchmark"] = "error"
+                feedback["timing_error"] = str(exc)
+                return EvaluationStatus.RUNTIME_ERROR
+            feedback["correctness"] = "passed"
+            feedback["benchmark"] = "measured"
+            return EvaluationStatus.SUCCESS
         if result.returncode == 0 and result.stdout.strip() == "RMSNorm verified":
             feedback["correctness"] = "passed"
             return EvaluationStatus.VERIFIED

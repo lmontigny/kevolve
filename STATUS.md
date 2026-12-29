@@ -5,19 +5,19 @@
 
 Updated 2026-12-29
 
-## Milestone 2 — CUDA evaluator and fixed harness
+## Milestone 3 — LLM-guided evolution
 
-All 32 generated RMSNorm kernels passed the fixed checker in simulation on Ada, B300 and Rubin profiles. GPU timing is still pending.
+The same eight-warp RMSNorm kernel measured 10.163 µs on H100 and 6.960 µs on B200 at 1,024 × 4,096 FP32. Each result is the median of 11 CUDA-event samples.
 
 ## Next
 
-- Validate the serial baseline, generated kernels and no-op control on the RTX 4070 Super.
-- Add CUDA-event timing after the hardware correctness checks pass.
+- Compare local model selection with seeded search under equal hardware evaluation budgets.
+- Repeat the hardware sweep on the RTX 4070 Super and check whether the ranking changes.
 
 ## Blockers and limits
 
-- Simulation checks numerical outputs. Ranking these kernels requires timing on a physical GPU.
-- CUDA candidates have no timing score and cannot enter the active population.
+- The H100 and B200 comparison covers one shape, reused buffers and three parallel configurations per GPU.
+- Shuffle down and XOR traded first place across runs. Neither consistently won.
 - Rubin cubins trigger invalid reads in PantheonSim 0.2.3. Only the PTX path passed on that profile.
 
 ## Completed
@@ -32,6 +32,8 @@ All 32 generated RMSNorm kernels passed the fixed checker in simulation on Ada, 
 - Parallel RMSNorm block reduction with warp shuffles and shared memory, selectable with --variant block.
 - Four seeded held-out RMSNorm cases in addition to the five public shapes (PR #11).
 - Seeded RMSNorm mutations across 32 settings, optional Ollama selection and unscored CUDA screening with failure history.
+- Measured the serial baseline and all 32 variants on a Tesla T4. The no-op failed without a score. The top five verified candidates entered the population.
+- Verified and timed the same serial baseline and three parallel variants on H100 and B200 using CUDA 12.8.1. Both GPUs rejected the no-op.
 
 ## Validation
 
@@ -42,16 +44,19 @@ All 32 generated RMSNorm kernels passed the fixed checker in simulation on Ada, 
 - **CPU reference** — Tested
 - **Simulated cubins** — 32/32 on Ada and B300
 - **Simulated Rubin** — 32/32 via PTX
-- **RMSNorm on GPU** — Pending
-- **GPU benchmarks** — None yet
+- **Tesla T4** — 32/32 + baseline
+- **H100 · sm_90** — 3/3 + baseline
+- **B200 · sm_100** — 3/3 + baseline
+- **CUDA events** — 11 batches of 10
+- **RTX 4070 Super** — Pending
 
 [Latest CI on main](https://github.com/lmontigny/kevolve/actions/workflows/ci.yml?query=branch%3Amain) · [GPU smoke check](kernels/rmsnorm/harness/README.md)
 
 ## Roadmap
 
 1. Local search foundation — Complete
-2. CUDA evaluator and fixed harness — In progress
-3. LLM-guided evolution — Queued
+2. CUDA evaluator and fixed harness — Complete
+3. LLM-guided evolution — In progress
 4. Compiler feedback — Queued
 5. Reproducible benchmarks and documentation — Queued
 
