@@ -1,0 +1,35 @@
+name: RMSNorm simulation
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/simulation.yml
+      - .github/scripts/install-cuda.sh
+      - .github/scripts/simulate-rmsnorm.sh
+      - kernels/rmsnorm/candidate.cu
+      - src/kevolve/harness/**
+      - tests/fixtures/rmsnorm_noop.cu
+
+permissions:
+  contents: read
+
+jobs:
+  simulate:
+    name: Simulated RMSNorm / ${{ matrix.profile }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [rtx4090, b300, vr200]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash .github/scripts/install-cuda.sh 13.4.3
+      - name: Run the fixed checker with baseline and negative control
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: bash .github/scripts/simulate-rmsnorm.sh "$PROFILE"
