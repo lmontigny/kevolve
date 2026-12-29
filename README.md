@@ -82,6 +82,11 @@ The archive includes the compiler version, JSON histories, PTX, cubins and
 logs. Inspect `*.ptxas.log` for reported registers, shared memory and spills.
 An omitted field is unknown. Compilation supplies no correctness or timing score.
 
+The [RMSNorm simulation workflow](https://github.com/lmontigny/kevolve/actions/workflows/simulation.yml)
+checks Ada and B300 cubins and Rubin PTX on CPU runners. The
+[simulator comparison](docs/gpu-simulators.md) explains the controls,
+the Rubin machine-code failure and the limits of these results.
+
 CodeQL scans Python, C/C++ and GitHub Actions for security issues. Review
 numerical correctness and CUDA changes separately using the
 [review checklist](.github/pull_request_template.md). Where GitHub Copilot

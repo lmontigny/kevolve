@@ -5,7 +5,7 @@ Updated 2026-12-29
 
 ## Milestone 2 — CUDA evaluator and fixed harness
 
-Local mock search, CUDA compilation and an RMSNorm checker are available. No GPU performance result is claimed yet.
+CI compiles CUDA kernels and checks RMSNorm in simulation on Ada, B300 and Rubin profiles. No GPU performance result is claimed yet.
 
 ## Next
 
@@ -16,6 +16,7 @@ Local mock search, CUDA compilation and an RMSNorm checker are available. No GPU
 
 - The development Mac lacks an NVIDIA GPU. Executing the checker and measuring latency still need hardware validation.
 - CUDA candidates have no timing score and cannot enter the active population.
+- Rubin cubins trigger invalid reads in PantheonSim 0.2.3. Only the PTX path passed on that profile.
 
 ## Completed
 
@@ -25,12 +26,15 @@ Local mock search, CUDA compilation and an RMSNorm checker are available. No GPU
 - Fixed RMSNorm reference and opt-in verification against five cases (PR #3).
 - Automated project tracking, GitHub CI, CodeQL scans and Pages deployment (PR #4).
 - GPU-free CUDA compilation for sm_89 with PTX, cubins and compiler diagnostics in CI (PR #5).
+- Simulated RMSNorm baseline and no-op controls on Ada and B300 cubins and Rubin PTX (PR #6).
 
 ## Validation
 
 - **Mock search** — Tested
 - **CUDA compiler** — nvcc in Linux CI
 - **CPU reference** — Tested
+- **Simulated cubins** — Ada, B300
+- **Simulated Rubin** — PTX only
 - **RMSNorm on GPU** — Pending
 - **GPU benchmarks** — None yet
 

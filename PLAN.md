@@ -42,6 +42,8 @@ Status: complete (2026-12-25)
   raw assembler diagnostics. Structured feedback remains in milestone 4.
 - Implemented the opt-in RMSNorm checker with five fixed cases, a CPU reference
   and fixed tolerances. Validate both passing and failing kernels on hardware.
+- Exercise the checker in a separate [simulation experiment](docs/gpu-simulators.md)
+  with a no-op negative control. Keep simulated results outside the population.
 - Benchmark correct candidates with CUDA events, warmups, repeated samples, and
   summary statistics.
 - Record environment and toolchain metadata needed to interpret results.

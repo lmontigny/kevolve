@@ -2,6 +2,12 @@ name: RMSNorm simulation
 
 on:
   workflow_dispatch:
+    inputs:
+      rubin_mode:
+        description: Rubin module format (native cubins currently fail in PantheonSim)
+        type: choice
+        options: [ptx, cubin, cubin-O0]
+        default: ptx
   pull_request:
     branches: [main]
     paths:
@@ -26,8 +32,8 @@ jobs:
         include:
           - {profile: rtx4090, mode: cubin}
           - {profile: b300, mode: cubin}
-          - {profile: vr200, mode: ptx}
-          - {profile: vr200, mode: debug}
+          - profile: vr200
+            mode: ${{ inputs.rubin_mode || 'ptx' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

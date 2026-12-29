@@ -7,6 +7,12 @@ case "$1" in
   vr200) arch=sm_107 ;;
   *) echo "Unknown simulator profile" >&2; exit 1 ;;
 esac
+case "$1/$2" in
+  rtx4090/cubin|b300/cubin|vr200/cubin) flags=(--cubin) ;;
+  vr200/ptx) flags=(--ptx) ;;
+  vr200/cubin-O0) flags=(--cubin --ptxas-options=-O0) ;;
+  *) echo "Unknown simulation mode" >&2; exit 1 ;;
+esac
 
 export VGPU_GPU="nvidia/$1"
 export VGPU_DEVICE_COUNT=1
@@ -31,17 +37,12 @@ run_checker() (
   LD_LIBRARY_PATH="$sim:$sim/shim" timeout 90 ./verify
 )
 
-flags=(--cubin)
-if [[ $1 == vr200 ]]; then
-  case "$2" in
-    ptx) flags=(--ptx) ;;
-    debug) flags+=(--ptxas-options=-O0) ;;
-    *) exit 1 ;;
-  esac
-fi
+# cuModuleLoad detects the format from the bytes. Keep the checker's single
+# fixed filename even for the explicitly labelled PTX experiment.
 echo "Simulated $VGPU_GPU / $arch ${flags[*]} baseline"
 nvcc --std=c++17 -arch="$arch" "${flags[@]}" kernels/rmsnorm/candidate.cu -o "$work/candidate.cubin"
-run_checker
+run_checker | tee "$work/baseline.log"
+grep -Fxq "RMSNorm verified" "$work/baseline.log"
 echo "Simulated $VGPU_GPU / $arch negative control"
 nvcc --std=c++17 -arch="$arch" "${flags[@]}" tests/fixtures/rmsnorm_noop.cu -o "$work/candidate.cubin"
 result=0
