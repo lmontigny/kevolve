@@ -53,7 +53,8 @@ Status: complete (2026-12-25)
   simulator that yields `sm_89` timings. Simulator counters may later drive
   feedback or an `estimated` cost model. Performance still needs hardware.
 - Implemented opt-in hardware ranking using the median of 11 CUDA-event
-  samples after warm-up. The Modal T4 runner exercises the same checker.
+  samples after warm-up. The Modal runner exercises the same checker on
+  [T4](docs/modal-t4.md), [H100 and B200](docs/modal-h100-b200.md).
 - Version 2 histories include host and toolchain metadata, GPU information,
   checker digests and per-candidate timing samples for measured runs.
 - Repeat the T4 experiment on the original RTX 4070 Super target.

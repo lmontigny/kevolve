@@ -100,7 +100,8 @@ The [block variant](kernels/rmsnorm/variants/block.cu) distributes columns
 across 256 threads per row. Each warp reduces its sum of squares with
 shuffles. The first warp combines the eight partial sums in shared memory,
 then the whole block writes the normalized row. Both use the same fixed
-launch and numerical tolerances. See the [Tesla T4 measurements](docs/modal-t4.md).
+launch and numerical tolerances. See the [H100 and B200 comparison](docs/modal-h100-b200.md)
+and the [Tesla T4 sweep](docs/modal-t4.md).
 
 On a Linux CUDA machine, run the fixed checker against the baseline with
 
@@ -134,16 +135,22 @@ kevolve optimize kernels/rmsnorm --backend cuda --architecture sm_89 \
   --generator rmsnorm --iterations 6 --benchmark-rmsnorm
 ```
 
-On a Mac with a configured Modal CLI, the following opt-in command uses one
-billable Tesla T4. It needs no local CUDA installation.
+On a Mac with a configured Modal CLI, choose **one** of these commands.
+Each uses one billable GPU. No local CUDA installation is needed.
 
 ```bash
-modal run scripts/modal_rmsnorm.py --iterations 6
+modal run scripts/modal_rmsnorm.py --gpu T4 --iterations 3
+modal run scripts/modal_rmsnorm.py --gpu H100 --iterations 3
+modal run scripts/modal_rmsnorm.py --gpu B200 --iterations 3
 ```
 
 The [runner](scripts/modal_rmsnorm.py) first rejects a no-op, then runs the
-same hardware CLI on `sm_75`. Results return to `.kevolve/modal/` on your Mac.
-Add `--verify-only` to skip timing. Modal is optional and never runs in CI.
+same hardware CLI on the selected GPU. T4 remains the default. The runner
+uses CUDA 12.8.1, checks the assigned GPU and compiles for `sm_75` (T4),
+`sm_90` (H100) or `sm_100` (B200). It requests an exact H100 to prevent
+[Modal's automatic H200 upgrade](https://modal.com/docs/guide/gpu).
+Results return to `.kevolve/modal/` on your Mac. Add `--verify-only` to
+skip timing. Modal is optional and never runs in CI.
 The [timing protocol](kernels/rmsnorm/harness/README.md#hardware-timing)
 checks correctness before ranking candidates by median kernel time.
 

@@ -68,7 +68,7 @@ Hardware runs rank only candidates that pass verification and return a valid
 CUDA-event sample set. The score is median milliseconds per launch at one
 fixed shape. Keep separate histories for different devices. Compile-only,
 verification-only and simulation results supply no hardware fitness score.
-The optional Modal runner invokes the same CUDA evaluator on a remote T4.
+The optional Modal runner invokes the same CUDA evaluator on a T4, H100 or B200.
 It is outside the Python package and requires explicit invocation.
 
 ## Target command

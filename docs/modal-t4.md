@@ -18,8 +18,13 @@ repository. The runner mounts kevolve Python sources, the two host harness
 files, the two RMSNorm sources and the no-op fixture.
 
 ```sh
-modal run scripts/modal_rmsnorm.py --iterations 32 --seed 0
+modal run scripts/modal_rmsnorm.py --gpu T4 --iterations 32 --seed 0
 ```
+
+The current runner uses CUDA 12.8.1 for all three GPU models. To repeat the
+original T4 setup with CUDA 12.4.1, use the
+[original runner](https://github.com/lmontigny/kevolve/blob/ba99248/scripts/modal_rmsnorm.py)
+at revision `ba99248` and omit `--gpu T4`.
 
 For a smaller correctness check, use `--iterations 1 --verify-only`. A
 short timed run uses `--iterations 6`. Each invocation saves a local JSON

@@ -5,7 +5,7 @@ Updated 2026-12-29
 
 ## Milestone 3 — LLM-guided evolution
 
-On a Modal Tesla T4, the fastest of 32 parallel RMSNorm configurations took 0.173875 ms versus 1.314406 ms for the serial baseline. That is a 7.56× speedup at 1,024 × 4,096 FP32.
+The same eight-warp RMSNorm kernel measured 10.163 µs on H100 and 6.960 µs on B200 at 1,024 × 4,096 FP32. Each result is the median of 11 CUDA-event samples.
 
 ## Next
 
@@ -14,7 +14,7 @@ On a Modal Tesla T4, the fastest of 32 parallel RMSNorm configurations took 0.17
 
 ## Blockers and limits
 
-- The T4 result covers one shape and a serial baseline. It cannot predict speedups on the RTX 4070 Super.
+- The H100 and B200 comparison covers one shape, reused buffers and three parallel configurations per GPU.
 - Shuffle down and XOR traded first place across runs. Neither consistently won.
 - Rubin cubins trigger invalid reads in PantheonSim 0.2.3. Only the PTX path passed on that profile.
 
@@ -31,6 +31,7 @@ On a Modal Tesla T4, the fastest of 32 parallel RMSNorm configurations took 0.17
 - Four seeded held-out RMSNorm cases in addition to the five public shapes (PR #11).
 - Seeded RMSNorm mutations across 32 settings, optional Ollama selection and unscored CUDA screening with failure history.
 - Measured the serial baseline and all 32 variants on a Tesla T4. The no-op failed without a score. The top five verified candidates entered the population.
+- Verified and timed the same serial baseline and three parallel variants on H100 and B200 using CUDA 12.8.1. Both GPUs rejected the no-op.
 
 ## Validation
 
@@ -42,6 +43,8 @@ On a Modal Tesla T4, the fastest of 32 parallel RMSNorm configurations took 0.17
 - **Simulated cubins** — 32/32 on Ada and B300
 - **Simulated Rubin** — 32/32 via PTX
 - **Tesla T4** — 32/32 + baseline
+- **H100 · sm_90** — 3/3 + baseline
+- **B200 · sm_100** — 3/3 + baseline
 - **CUDA events** — 11 batches of 10
 - **RTX 4070 Super** — Pending
 

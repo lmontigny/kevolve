@@ -1,7 +1,8 @@
-"""Opt-in, single-T4 RMSNorm experiment. Run with the Modal CLI."""
+"""Opt-in, single-GPU RMSNorm experiment. Run with the Modal CLI."""
 
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -11,7 +12,22 @@ import modal
 
 
 app = modal.App("kevolve-rmsnorm")
-IMAGE = "nvidia/cuda:12.4.1-devel-ubuntu22.04"
+IMAGE = "nvidia/cuda:12.8.1-devel-ubuntu22.04"
+# Modal may substitute H200 for H100 without the exact-model suffix.
+TARGETS = {"T4": ("T4", "7.5"), "H100": ("H100!", "9.0"), "B200": ("B200", "10.0")}
+
+
+def architecture(gpu: str, info: str) -> str:
+    """Reject substitutions, including GPUs that share a compute capability."""
+    rows = info.splitlines()
+    fields = [part.strip() for part in rows[0].split(",")] if len(rows) == 1 else []
+    capability = TARGETS[gpu][1]
+    if (len(fields) != 4 or fields[1] != capability
+            or not re.search(rf"\b{gpu}\b", fields[0], re.IGNORECASE)):
+        raise RuntimeError(f"Expected one {gpu} with compute capability {capability}, got {info}")
+    return "sm_" + capability.replace(".", "")
+
+
 image = modal.Image.from_registry(IMAGE, add_python="3.12")
 if modal.is_local():
     root = Path(__file__).resolve().parents[1]
@@ -27,7 +43,7 @@ if modal.is_local():
 
 
 @app.function(image=image, gpu="T4", timeout=180, retries=0, max_containers=1)
-def experiment(iterations: int, seed: int, verify_only: bool) -> dict:
+def experiment(gpu: str, iterations: int, seed: int, verify_only: bool) -> dict:
     import os
 
     info = subprocess.check_output([
@@ -35,10 +51,10 @@ def experiment(iterations: int, seed: int, verify_only: bool) -> dict:
         "--format=csv,noheader",
     ], text=True).strip()
     print(info)
-    if info.split(", ")[:2] != ["Tesla T4", "7.5"]:
-        raise RuntimeError(f"Expected a T4 with compute capability 7.5, got {info}")
+    arch = architecture(gpu, info)
     result = {
         "version": 1, "image": IMAGE, "gpu": info,
+        "requested_gpu": gpu, "architecture": arch,
         "nvcc": subprocess.check_output(["nvcc", "--version"], text=True).strip(),
     }
     with tempfile.TemporaryDirectory() as tmp:
@@ -53,7 +69,7 @@ def experiment(iterations: int, seed: int, verify_only: bool) -> dict:
             history = Path(tmp) / f"{name}.json"
             command = [
                 sys.executable, "-m", "kevolve", "optimize", str(workload),
-                "--backend", "cuda", "--architecture", "sm_75",
+                "--backend", "cuda", "--architecture", arch,
                 "--iterations", str(count), "--seed", str(seed),
                 "--verify-rmsnorm" if verify_only else "--benchmark-rmsnorm",
                 "--history", str(history),
@@ -86,10 +102,14 @@ def experiment(iterations: int, seed: int, verify_only: bool) -> dict:
 
 
 @app.local_entrypoint()
-def main(iterations: int = 3, seed: int = 0, verify_only: bool = False) -> None:
+def main(gpu: str = "T4", iterations: int = 3, seed: int = 0, verify_only: bool = False) -> None:
+    gpu = gpu.upper()
+    if gpu not in TARGETS:
+        raise ValueError(f"gpu must be one of {', '.join(TARGETS)}")
     if not 0 <= iterations <= 32:
         raise ValueError("iterations must be between 0 and 32")
-    result = experiment.remote(iterations, seed, verify_only)
+    worker = experiment.with_options(gpu=TARGETS[gpu][0])
+    result = worker.remote(gpu, iterations, seed, verify_only)
     path = Path(".kevolve/modal") / f"{uuid.uuid4().hex}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
