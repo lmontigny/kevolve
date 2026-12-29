@@ -67,6 +67,14 @@ class WebsiteTests(unittest.TestCase):
         self.assertEqual(page.count('class="active"'), 1)
         self.assertEqual(render(self.root), (markdown, page))
 
+    def test_dashboard_and_site_link_to_the_public_tracker(self) -> None:
+        tracker = "https://github.com/lmontigny/kevolve/issues/15"
+        dashboard = (self.root / "STATUS.md").read_text(encoding="utf-8")
+        parser = LinkCollector()
+        parser.feed(self.index.read_text(encoding="utf-8"))
+        self.assertIn(f"]({tracker})", dashboard)
+        self.assertIn(tracker, parser.references)
+
     def test_plan_and_status_must_agree(self) -> None:
         plan = self.root / "PLAN.md"
         plan.write_text(plan.read_text().replace("## Milestone 2", "## Milestone 7"))
