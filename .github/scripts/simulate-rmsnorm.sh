@@ -31,11 +31,19 @@ run_checker() (
   LD_LIBRARY_PATH="$sim:$sim/shim" timeout 90 ./verify
 )
 
-echo "Simulated $VGPU_GPU / $arch baseline"
-nvcc --std=c++17 -arch="$arch" --cubin kernels/rmsnorm/candidate.cu -o "$work/candidate.cubin"
+flags=(--cubin)
+if [[ $1 == vr200 ]]; then
+  case "$2" in
+    ptx) flags=(--ptx) ;;
+    debug) flags+=(--ptxas-options=-O0) ;;
+    *) exit 1 ;;
+  esac
+fi
+echo "Simulated $VGPU_GPU / $arch ${flags[*]} baseline"
+nvcc --std=c++17 -arch="$arch" "${flags[@]}" kernels/rmsnorm/candidate.cu -o "$work/candidate.cubin"
 run_checker
 echo "Simulated $VGPU_GPU / $arch negative control"
-nvcc --std=c++17 -arch="$arch" --cubin tests/fixtures/rmsnorm_noop.cu -o "$work/candidate.cubin"
+nvcc --std=c++17 -arch="$arch" "${flags[@]}" tests/fixtures/rmsnorm_noop.cu -o "$work/candidate.cubin"
 result=0
 run_checker || result=$?
 if [[ $result != 2 ]]; then

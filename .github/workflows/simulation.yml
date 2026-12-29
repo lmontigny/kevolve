@@ -17,13 +17,17 @@ permissions:
 
 jobs:
   simulate:
-    name: Simulated RMSNorm / ${{ matrix.profile }}
+    name: Simulated RMSNorm / ${{ matrix.profile }} / ${{ matrix.mode }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        profile: [rtx4090, b300, vr200]
+        include:
+          - {profile: rtx4090, mode: cubin}
+          - {profile: b300, mode: cubin}
+          - {profile: vr200, mode: ptx}
+          - {profile: vr200, mode: debug}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,4 +36,5 @@ jobs:
       - name: Run the fixed checker with baseline and negative control
         env:
           PROFILE: ${{ matrix.profile }}
-        run: bash .github/scripts/simulate-rmsnorm.sh "$PROFILE"
+          MODE: ${{ matrix.mode }}
+        run: bash .github/scripts/simulate-rmsnorm.sh "$PROFILE" "$MODE"
