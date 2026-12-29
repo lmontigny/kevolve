@@ -37,10 +37,25 @@ run_checker() (
   LD_LIBRARY_PATH="$sim:$sim/shim" timeout 90 ./verify
 )
 
-echo "Simulated $VGPU_GPU / $arch ${flags[*]} block reduction"
-nvcc --std=c++17 -arch="$arch" "${flags[@]}" kernels/rmsnorm/variants/block.cu -o "$work/candidate.cubin"
-run_checker | tee "$work/block.log"
-grep -Fxq "RMSNorm verified" "$work/block.log"
+# Save ordinary compilation history separately from the simulator results.
+# The first proposal is the default block kernel. Test every allowed tuning.
+out="$RUNNER_TEMP/rmsnorm-screen"
+mkdir "$out"
+PYTHONPATH=src python3 -m kevolve optimize kernels/rmsnorm --generator rmsnorm \
+  --backend cuda --architecture "$arch" --iterations 32 --history "$out/compile.json"
+jq -e '
+  .final_population == [] and (.attempts | length) == 33 and
+  ([.attempts[].candidate.candidate_id] | unique | length) == 33 and
+  all(.attempts[]; .status == "compiled" and .evaluation.score == null)
+' "$out/compile.json"
+for index in {1..32}; do
+  source="$out/mutation-$index.cu"
+  jq -j --argjson i "$index" '.attempts[$i].candidate.source' "$out/compile.json" > "$source"
+  echo "Simulated $VGPU_GPU / $arch ${flags[*]} mutation $index"
+  nvcc --std=c++17 -arch="$arch" "${flags[@]}" "$source" -o "$work/candidate.cubin"
+  run_checker 2>&1 | tee "$out/simulation-$index.log"
+  grep -Fxq "RMSNorm verified" "$out/simulation-$index.log"
+done
 
 # cuModuleLoad detects the format from the bytes. Keep the checker's single
 # fixed filename even for the explicitly labelled PTX experiment.

@@ -14,7 +14,9 @@ from kevolve.history import (
     evaluated_attempt,
     population_snapshot,
 )
-from kevolve.models import Candidate, EvaluatedCandidate, EvaluationResult, JsonValue
+from kevolve.models import (
+    Candidate, EvaluatedCandidate, EvaluationResult, EvaluationStatus, JsonValue,
+)
 from kevolve.mutation import MutationGenerator
 from kevolve.population import Population
 
@@ -23,12 +25,15 @@ from kevolve.population import Population
 class EvolutionConfig:
     iterations: int = 30
     population_size: int = 5
+    advance_on: EvaluationStatus | None = None
 
     def __post_init__(self) -> None:
         if self.iterations < 0:
             raise ValueError("iterations must not be negative")
         if not 1 <= self.population_size <= 5:
             raise ValueError("population size must be between 1 and 5")
+        if self.advance_on not in (None, EvaluationStatus.COMPILED, EvaluationStatus.VERIFIED):
+            raise ValueError("only compiled or verified candidates can advance unscored")
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,6 +62,7 @@ class EvolutionEngine:
         *,
         workload: Path,
         run_id: str,
+        mutation_config: dict[str, JsonValue] | None = None,
     ) -> EvolutionOutcome:
         history = RunHistory(
             run_id=run_id,
@@ -67,33 +73,55 @@ class EvolutionEngine:
             },
             environment=self._environment(),
         )
+        if mutation_config is not None:
+            history.config["mutation"] = mutation_config
+        gate = self._config.advance_on
+        if gate is not None:
+            history.config["advance_on"] = gate.value
         population = Population(self._config.population_size)
 
+        # An unscored run follows one lineage. Passing the requested gate
+        # supplies a new parent, never a fitness score or a population entry.
+        unscored: tuple[Candidate, EvaluationResult] | None = None
         baseline_result = self._evaluate_and_record(history, 0, initial)
         if baseline_result is not None and baseline_result.successful:
             population.add(EvaluatedCandidate(initial, baseline_result))
+        elif baseline_result is not None and baseline_result.status is gate:
+            unscored = initial, baseline_result
         self._checkpoint(history, population)
 
         for iteration in range(1, self._config.iterations + 1):
-            if not len(population):
+            if len(population):
+                entry = population.parent_for_iteration(iteration)
+                parent, evaluation = entry.candidate, entry.result
+            elif unscored is not None:
+                parent, evaluation = unscored
+            else:
                 break
-            parent_entry = population.parent_for_iteration(iteration)
+            feedback = dict(evaluation.feedback)
+            last = history.attempts[-1]
+            if last.status not in ("success", "compiled", "verified"):
+                feedback["last_failure"] = last.status
+                if last.candidate:
+                    feedback["last_failed_id"] = last.candidate["candidate_id"]
+                if last.evaluation:
+                    feedback["last_diagnostics"] = last.evaluation["feedback"]
             try:
                 source = self._generator.generate(
-                    parent_entry.candidate,
+                    parent,
                     iteration=iteration,
-                    feedback=parent_entry.result.feedback,
+                    feedback=feedback,
                 )
                 candidate = Candidate.from_source(
                     source,
-                    parent_id=parent_entry.candidate.candidate_id,
-                    generation=parent_entry.candidate.generation + 1,
+                    parent_id=parent.candidate_id,
+                    generation=parent.generation + 1,
                 )
             except Exception as exc:
                 history.attempts.append(
                     AttemptRecord(
                         iteration=iteration,
-                        parent_candidate_id=parent_entry.candidate.candidate_id,
+                        parent_candidate_id=parent.candidate_id,
                         status="mutation_error",
                         error=f"{type(exc).__name__}: {exc}",
                     )
@@ -104,6 +132,8 @@ class EvolutionEngine:
             result = self._evaluate_and_record(history, iteration, candidate)
             if result is not None and result.successful:
                 population.add(EvaluatedCandidate(candidate, result))
+            elif result is not None and result.status is gate:
+                unscored = candidate, result
             self._checkpoint(history, population)
 
         return EvolutionOutcome(history=history, population=population)

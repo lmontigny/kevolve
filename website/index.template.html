@@ -50,20 +50,18 @@
             <span>rmsnorm · local development</span>
           </div>
           <pre><code><span class="prompt">$$</span> kevolve optimize kernels/rmsnorm \
-    --iterations 30 --population 5
+    --generator rmsnorm --iterations 6
 
 <span class="dim">history:</span> .kevolve/runs/…json
-<span class="dim">attempts:</span> 31
+<span class="dim">attempts:</span> 7
 <span class="mock">metric:</span> mock_cost_units <span class="tag">MOCK</span>
 
-<span class="comment"># Compile-only example</span>
+<span class="comment"># Compile all 32 variants with nvcc</span>
 <span class="prompt">$$</span> kevolve optimize kernels/rmsnorm \
-    --backend cuda --architecture sm_89 \
-    --iterations 0
+    --generator rmsnorm --backend cuda \
+    --architecture sm_89 --iterations 32
 
-<span class="good">compile:</span> requires nvcc
-<span class="wait">correctness:</span> not_run
-<span class="wait">benchmark:</span> not_run</code></pre>
+<span class="comment"># Add --verify-rmsnorm on an NVIDIA GPU</span></code></pre>
         </div>
       </section>
 
@@ -74,7 +72,7 @@
         </article>
         <article>
           <span class="signal-value">≤ 5</span>
-          <span class="signal-label">verified candidates retained</span>
+          <span class="signal-label">scored candidates retained</span>
         </article>
         <article>
           <span class="signal-value">M$milestone</span>
@@ -89,10 +87,10 @@
       <section class="section intro" id="how-it-works">
         <div class="section-heading">
           <span class="kicker">The loop</span>
-          <h2>A small search engine around a hard boundary</h2>
+          <h2>How a candidate moves through kevolve</h2>
           <p>
-            The model may mutate candidate code. It never controls the reference,
-            correctness inputs, timing harness, or acceptance rules.
+            A seeded search or an optional local Ollama model selects kernel settings.
+            Kevolve owns the reference, inputs, launch and acceptance rules.
           </p>
         </div>
 
@@ -100,7 +98,7 @@
           <article role="listitem">
             <span class="step">01</span>
             <h3>Mutate</h3>
-            <p>Propose a CUDA candidate from a verified parent and prior feedback.</p>
+            <p>Choose an untried configuration and generate CUDA from a fixed template.</p>
           </article>
           <article role="listitem">
             <span class="step">02</span>
@@ -110,12 +108,12 @@
           <article role="listitem">
             <span class="step">03</span>
             <h3>Verify</h3>
-            <p>Compare against evaluator-owned references across fixed and hidden cases.</p>
+            <p>Check each output against the CPU reference. Keep the last passing parent if a child fails.</p>
           </article>
           <article role="listitem">
             <span class="step">04</span>
-            <h3>Measure</h3>
-            <p>Use CUDA events on real hardware; retain only correct improvements.</p>
+            <h3>Measure · planned</h3>
+            <p>Use CUDA events on the target GPU. Until then, CUDA candidates remain unranked.</p>
           </article>
         </div>
       </section>
@@ -125,9 +123,9 @@
           <span class="kicker">Kernel example</span>
           <h2>RMSNorm: from one thread per row to parallel reduction</h2>
           <p>
-            The first workload exposes the exact tradeoffs kevolve is designed to
-            explore: memory bandwidth, vectorization, warp reductions, and numerical
-            precision.
+            The serial kernel gives an entire row to one thread. The generator
+            distributes the row across warps and changes how threads combine
+            their sums of squares. These excerpts come from the CUDA files in the repository.
           </p>
         </div>
 
@@ -137,60 +135,43 @@
               <div><span class="panel-label">Starting point</span><h3>Serial baseline</h3></div>
               <span class="badge neutral">repository code</span>
             </header>
-            <pre><code><span class="kw">if</span> (threadIdx.x != <span class="num">0</span>) <span class="kw">return</span>;
-
-<span class="type">float</span> sum_squares = <span class="num">0.0f</span>;
-<span class="kw">for</span> (<span class="type">int</span> i = <span class="num">0</span>; i &lt; width; ++i) {
-  <span class="type">float</span> x = input[row * width + i];
-  sum_squares += x * x;
-}
-
-<span class="comment">// One thread reads the entire row twice.</span></code></pre>
-            <p class="panel-note">Straightforward and readable, but deliberately leaves row-level parallelism unused.</p>
+            <pre><code>$baseline</code></pre>
+            <p class="panel-note"><a href="https://github.com/lmontigny/kevolve/blob/main/kernels/rmsnorm/candidate.cu">Read the serial kernel →</a></p>
           </article>
 
           <div class="mutation-card">
             <span class="mutation-orbit one" aria-hidden="true"></span>
             <span class="mutation-orbit two" aria-hidden="true"></span>
             <div class="mutation-core">k</div>
-            <h3>Search hypotheses</h3>
+            <h3>32 configurations</h3>
             <ul>
-              <li>Distribute columns across a block</li>
-              <li>Load aligned <code>float4</code> values</li>
-              <li>Reduce within warps using shuffles</li>
-              <li>Accumulate in FP32</li>
-              <li>Try multiple block sizes</li>
+              <li>1, 2, 4 or 8 active warps</li>
+              <li>1, 2, 4 or 8 FP32 accumulators per thread</li>
+              <li>Shuffle down or XOR</li>
+              <li>Fixed 256-thread launch</li>
             </ul>
           </div>
 
           <article class="code-panel candidate">
             <header>
-              <div><span class="panel-label">Possible mutation</span><h3>Parallel candidate</h3></div>
-              <span class="badge caution">illustrative</span>
+              <div><span class="panel-label">Generated variants</span><h3>Warp reduction</h3></div>
+              <span class="badge neutral">repository code</span>
             </header>
-            <pre><code><span class="type">float</span> local = <span class="num">0.0f</span>;
-<span class="kw">for</span> (<span class="type">int</span> i = threadIdx.x;
-     i &lt; width; i += blockDim.x) {
-  <span class="type">float</span> x = input[row * width + i];
-  local = fmaf(x, x, local);
-}
-
-local = warp_reduce_sum(local);
-<span class="comment">// Then combine warp totals and normalize.</span></code></pre>
-            <p class="panel-note">A search direction—not a benchmark claim. It must compile, match the reference, and win on the target GPU.</p>
+            <pre><code>$reduction</code></pre>
+            <p class="panel-note"><a href="https://github.com/lmontigny/kevolve/blob/main/kernels/rmsnorm/variants/block.cu">Read the parallel kernel →</a> · <a href="https://github.com/lmontigny/kevolve/blob/main/src/kevolve/rmsnorm.py">Generator →</a></p>
           </article>
         </div>
 
         <div class="acceptance">
           <div>
-            <span class="kicker">Acceptance gate</span>
-            <h3>Fast is irrelevant until correct.</h3>
+            <span class="kicker">Reproduce the experiment</span>
+            <h3><a href="https://github.com/lmontigny/kevolve/actions/workflows/simulation.yml">Inspect simulator runs and download the kernels →</a></h3>
           </div>
           <ol>
-            <li><span>1</span> Compiles for <code>sm_89</code></li>
-            <li><span>2</span> Passes all numerical checks</li>
-            <li><span>3</span> Beats its parent under fixed timing</li>
-            <li><span>4</span> Enters the population and history</li>
+            <li><span>1</span> Generate all 32 kernels and save the history</li>
+            <li><span>2</span> Compile for Ada, B300 and Rubin</li>
+            <li><span>3</span> Check outputs and reject the no-op control</li>
+            <li><span>4</span> Keep simulated results out of the population</li>
           </ol>
         </div>
       </section>
@@ -199,7 +180,7 @@ local = warp_reduce_sum(local);
         <div class="section-heading">
           <span class="kicker">Project plan</span>
           <h2>One trustworthy layer at a time</h2>
-          <p>The roadmap deliberately establishes evaluation before adding model-driven search.</p>
+          <p>Bounded mutations are available today. Hardware timing is still needed to select faster kernels.</p>
         </div>
 
         <div class="roadmap">

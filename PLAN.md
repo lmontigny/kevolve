@@ -40,23 +40,31 @@ Status: complete (2026-12-25)
   and cannot enter the active population.
 - PR #5 exercises the real CUDA compiler in GPU-free CI and archives PTX and
   raw assembler diagnostics. Structured feedback remains in milestone 4.
-- Implemented the opt-in RMSNorm checker with five fixed cases, a CPU reference
-  and fixed tolerances. Validate both passing and failing kernels on hardware.
+- Implemented the opt-in RMSNorm checker with five fixed and four seeded
+  held-out cases, a CPU reference and fixed tolerances. Validate passing
+  and failing kernels on hardware.
 - Exercise the checker in a separate [simulation experiment](docs/gpu-simulators.md)
   with a no-op negative control. Keep simulated results outside the population.
+- Screen generated RMSNorm kernels with an opt-in compilation or verification
+  gate. The [first complete sweep](https://github.com/lmontigny/kevolve/actions/runs/52507586655)
+  covered the serial baseline and all 32 configurations on three simulated profiles.
+  Hardware validation and timing remain open.
 - The [GPU-free evaluation note](docs/gpu-free-evaluation.md) finds no
   simulator that yields `sm_89` timings. Simulator counters may later drive
-  feedback or an `estimated` cost model; performance still needs hardware.
+  feedback or an `estimated` cost model. Performance still needs hardware.
 - Benchmark correct candidates with CUDA events, warmups, repeated samples, and
   summary statistics.
 - Record environment and toolchain metadata needed to interpret results.
 
 ## Milestone 3 — LLM-guided evolution
 
-- Add a pluggable LLM mutation generator without coupling providers to search.
-- Supply parent source, constraints, and structured evaluation feedback.
-- Validate and isolate generated candidate source before evaluation.
-- Add retry and failure handling while retaining every attempt in history.
+- The first bounded generator supports a seeded policy and an optional Ollama
+  selector. It supplies parent source, remaining choices and evaluation feedback.
+  A model can select only an index into the allowed configurations. Errors
+  consume a recorded attempt and the next iteration keeps a passing parent.
+- Test a live model and compare it with seeded selection under equal budgets.
+- Add hardware performance feedback and broader transformations while preserving
+  the separation between candidate source and the trusted harness.
 
 ## Milestone 4 — Compiler feedback
 

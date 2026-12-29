@@ -2,11 +2,11 @@
   "version": 1,
   "updated": "2026-12-29",
   "milestone": 2,
-  "summary": "CI compiles CUDA kernels and checks RMSNorm in simulation on Ada, B300 and Rubin profiles. No GPU performance result is claimed yet.",
+  "summary": "All 32 generated RMSNorm kernels passed the fixed checker in simulation on Ada, B300 and Rubin profiles. GPU timing is still pending.",
   "roadmap": [
     "Run deterministic mock searches, select candidates and save every attempt in JSON.",
-    "Compile CUDA candidates, check RMSNorm against a CPU reference and time correct kernels with CUDA events.",
-    "Generate mutations using model feedback, validate changes and record failed attempts.",
+    "Generate CUDA variants and verify them against a CPU reference. Next, time correct kernels on the RTX 4070 Super.",
+    "Extend the optional local model selector with measured performance feedback and evaluate it against seeded search.",
     "Inspect PTX, registers, shared memory and spills to guide the next mutation.",
     "Pin environments, export measurements and document RMSNorm before adding Softmax and SwiGLU."
   ],
@@ -18,23 +18,27 @@
     "Automated project tracking, GitHub CI, CodeQL scans and Pages deployment (PR #4).",
     "GPU-free CUDA compilation for sm_89 with PTX, cubins and compiler diagnostics in CI (PR #5).",
     "Simulated RMSNorm baseline and no-op controls on Ada and B300 cubins and Rubin PTX (PR #6).",
-    "Parallel RMSNorm block reduction with warp shuffles and shared memory, selectable with --variant block."
+    "Parallel RMSNorm block reduction with warp shuffles and shared memory, selectable with --variant block.",
+    "Four seeded held-out RMSNorm cases in addition to the five public shapes (PR #11).",
+    "Seeded RMSNorm mutations across 32 settings, optional Ollama selection and unscored CUDA screening with failure history."
   ],
   "next": [
-    "Run the RMSNorm checker on the RTX 4070 Super. Confirm that both serial and block kernels pass and a deliberately broken kernel fails.",
+    "Validate the serial baseline, generated kernels and no-op control on the RTX 4070 Super.",
     "Add CUDA-event timing after the hardware correctness checks pass."
   ],
   "blockers": [
-    "The development Mac lacks an NVIDIA GPU. Executing the checker and measuring latency still need hardware validation.",
+    "Simulation checks numerical outputs. Ranking these kernels requires timing on a physical GPU.",
     "CUDA candidates have no timing score and cannot enter the active population.",
     "Rubin cubins trigger invalid reads in PantheonSim 0.2.3. Only the PTX path passed on that profile."
   ],
   "validation": {
     "Mock search": "Tested",
+    "CUDA mutations": "32 configurations",
+    "Ollama selector": "Test doubles only",
     "CUDA compiler": "nvcc in Linux CI",
     "CPU reference": "Tested",
-    "Simulated cubins": "Ada, B300",
-    "Simulated Rubin": "PTX only",
+    "Simulated cubins": "32/32 on Ada and B300",
+    "Simulated Rubin": "32/32 via PTX",
     "RMSNorm on GPU": "Pending",
     "GPU benchmarks": "None yet"
   }

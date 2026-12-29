@@ -36,6 +36,7 @@ class RmsnormTests(unittest.TestCase):
             with (
                 self.subTest(source=source),
                 tempfile.TemporaryDirectory() as tmp,
+                patch("kevolve.evaluator.run_probe", return_value={"available": False}),
                 patch("kevolve.evaluator.shutil.which", return_value="nvcc"),
                 patch("kevolve.evaluator.subprocess.run", runner),
                 contextlib.redirect_stdout(io.StringIO()),
