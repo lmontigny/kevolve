@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from kevolve.environment import host_environment
 from kevolve.evaluator import Evaluator
 from kevolve.history import (
     AttemptRecord,
@@ -70,6 +71,7 @@ class EvolutionEngine:
                 "iterations": self._config.iterations,
                 "population_size": self._config.population_size,
             },
+            environment=self._environment(),
         )
         if mutation_config is not None:
             history.config["mutation"] = mutation_config
@@ -135,6 +137,14 @@ class EvolutionEngine:
             self._checkpoint(history, population)
 
         return EvolutionOutcome(history=history, population=population)
+
+    def _environment(self) -> dict[str, JsonValue]:
+        environment: dict[str, JsonValue] = {"host": host_environment()}
+        try:
+            environment["evaluator"] = self._evaluator.environment()
+        except Exception as exc:
+            environment["evaluator"] = {"error": f"{type(exc).__name__}: {exc}"}
+        return environment
 
     def _checkpoint(self, history: RunHistory, population: Population) -> None:
         history.final_population = population_snapshot(list(population))

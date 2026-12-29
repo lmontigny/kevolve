@@ -11,7 +11,7 @@ from typing import Any
 from kevolve.models import Candidate, EvaluatedCandidate, EvaluationResult, JsonValue
 
 
-HISTORY_VERSION = 1
+HISTORY_VERSION = 2
 
 
 @dataclass(slots=True)
@@ -29,6 +29,7 @@ class RunHistory:
     run_id: str
     workload: str
     config: dict[str, JsonValue]
+    environment: dict[str, JsonValue] = field(default_factory=dict)
     version: int = HISTORY_VERSION
     attempts: list[AttemptRecord] = field(default_factory=list)
     final_population: list[dict[str, JsonValue]] = field(default_factory=list)
@@ -39,6 +40,7 @@ class RunHistory:
             "run_id": self.run_id,
             "workload": self.workload,
             "config": self.config,
+            "environment": self.environment,
             "attempts": [asdict(attempt) for attempt in self.attempts],
             "final_population": self.final_population,
         }
