@@ -72,6 +72,29 @@ class MutationTests(unittest.TestCase):
                 previous = data["attempts"][i - 1]["candidate"]
                 self.assertEqual(attempt["parent_candidate_id"], previous["candidate_id"])
 
+    def test_compile_failure_does_not_advance_or_stop_remaining_attempts(self):
+        ok = subprocess.CompletedProcess([], 0, "", "")
+        failed = subprocess.CompletedProcess([], 1, "", "compile failure")
+        with (
+            patch("kevolve.evaluator.shutil.which", return_value="nvcc"),
+            patch("kevolve.evaluator.subprocess.run", side_effect=[ok, failed, ok]),
+        ):
+            code, data = self.run_cli("--backend", "cuda", "--iterations", "2")
+        self.assertEqual(code, 1)
+        self.assertEqual([a["status"] for a in data["attempts"]], [
+            "compiled", "compile_error", "compiled",
+        ])
+        self.assertEqual(data["attempts"][2]["parent_candidate_id"], SERIAL.candidate_id)
+        self.assertEqual(data["final_population"], [])
+
+    def test_model_selection_changes_the_first_proposal_and_errors_surface(self):
+        with patch("kevolve.cli.OllamaSelector", return_value=Mock(side_effect=[1, 999])):
+            code, data = self.run_cli("--iterations", "2", "--ollama-model", "test")
+        self.assertEqual(code, 1)
+        self.assertNotEqual(data["attempts"][1]["candidate"]["source"], BLOCK)
+        self.assertEqual(data["attempts"][2]["status"], "mutation_error")
+        self.assertEqual(data["config"]["mutation"]["ollama_model"], "test")
+
     def test_verification_failure_and_model_error_preserve_last_verified_parent(self):
         ok = subprocess.CompletedProcess([], 0, "", "")
         passed = subprocess.CompletedProcess([], 0, "RMSNorm verified\n", "")
@@ -97,6 +120,7 @@ class MutationTests(unittest.TestCase):
         for attempt in attempts[2:]:
             self.assertEqual(attempt["parent_candidate_id"], attempts[1]["candidate"]["candidate_id"])
         self.assertIn("mismatch at index 0", select.call_args_list[2].args[0])
+        self.assertIn('"failed_tuning": {', select.call_args_list[2].args[0])
         self.assertIn("mutation_error", select.call_args_list[3].args[0])
         self.assertIn("timeout", attempts[3]["error"])
 

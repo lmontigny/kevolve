@@ -76,8 +76,9 @@ def _new_run_id() -> str:
 def optimize(args: argparse.Namespace) -> int:
     if args.iterations < 0:
         raise ValueError("--iterations must not be negative")
-    if args.ollama_model is not None and args.generator != "rmsnorm":
-        raise ValueError("--ollama-model requires --generator rmsnorm")
+    if args.ollama_model is not None:
+        if args.generator != "rmsnorm" or not args.ollama_model.strip():
+            raise ValueError("--ollama-model requires a model name and --generator rmsnorm")
     if args.backend == "cuda" and args.iterations and args.generator == "smoke":
         raise ValueError(
             "CUDA compile-only and verification runs require --iterations 0 "
@@ -142,14 +143,19 @@ def optimize(args: argparse.Namespace) -> int:
     )
     print(f"history: {history_path}")
     print(f"attempts: {len(outcome.history.attempts)}")
-    if args.generator == "rmsnorm":
+    if isinstance(generator, RmsnormGenerator):
         for record in outcome.history.attempts:
-            identity = record.candidate["candidate_id"] if record.candidate else "-"
-            print(f"{record.iteration:2}  {identity}  {record.status}")
+            identity = str(record.candidate["candidate_id"]) if record.candidate else "-"
+            tuning = generator.tuning_for(identity)
+            details = tuning.label() if tuning else record.error or "baseline"
+            print(f"{record.iteration:2}  {identity}  {record.status}  {details}")
         if gate is not None:
             passed = sum(item.status == gate.value for item in outcome.history.attempts)
             print(f"{gate.value}: {passed}/{len(outcome.history.attempts)}; benchmark: not run")
             return int(passed != args.iterations + 1)
+        if any(item.status != "success" for item in outcome.history.attempts):
+            print("Mock run had failures. See history for details.")
+            return 1
     if args.backend == "cuda":
         attempt = outcome.history.attempts[0]
         if attempt.status == "verified":

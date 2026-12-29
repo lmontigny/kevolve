@@ -23,6 +23,10 @@ class Tuning(NamedTuple):
             f"constexpr bool kButterfly = {str(self.butterfly).lower()};"
         )
 
+    def label(self) -> str:
+        shuffle = "xor" if self.butterfly else "down"
+        return f"warps={self.warps} accumulators={self.accumulators} shuffle={shuffle}"
+
 
 DEFAULT = Tuning(8, 1, False)
 TUNINGS = tuple(Tuning(*values) for values in product((1, 2, 4, 8), (1, 2, 4, 8), (False, True)))
@@ -42,6 +46,9 @@ class RmsnormGenerator:
         self.selector = selector
         self._tried: dict[str, Tuning] = {}
 
+    def tuning_for(self, candidate_id: str) -> Tuning | None:
+        return self._tried.get(candidate_id)
+
     def generate(
         self, parent: Candidate, *, iteration: int, feedback: Mapping[str, JsonValue],
     ) -> str:
@@ -49,7 +56,7 @@ class RmsnormGenerator:
             self._tried.clear()
             if parent.source == self.template:
                 self._tried[parent.candidate_id] = DEFAULT
-        current = self._tried.get(parent.candidate_id, DEFAULT)
+        current = self.tuning_for(parent.candidate_id) or DEFAULT
 
         def priority(tuning: Tuning) -> tuple[int, bytes]:
             distance = sum(a != b for a, b in zip(tuning, current))
@@ -61,6 +68,7 @@ class RmsnormGenerator:
             raise ValueError("RMSNorm search space exhausted")
         index = 0
         if self.selector is not None:
+            previous = self.tuning_for(str(feedback.get("last_failed_id")))
             prompt = (
                 "Choose an untested RMSNorm configuration for a fixed 256-thread "
                 "CUDA block. Balance parallelism, independent FP32 accumulators "
@@ -70,6 +78,7 @@ class RmsnormGenerator:
                 + json.dumps({
                     "parent": parent.source,
                     "feedback": feedback,
+                    "failed_tuning": previous._asdict() if previous else None,
                     "choices": [choice._asdict() for choice in choices],
                 })
             )

@@ -100,6 +100,8 @@ class EvolutionEngine:
             last = history.attempts[-1]
             if last.status not in ("success", "compiled", "verified"):
                 feedback["last_failure"] = last.status
+                if last.candidate:
+                    feedback["last_failed_id"] = last.candidate["candidate_id"]
                 if last.evaluation:
                     feedback["last_diagnostics"] = last.evaluation["feedback"]
             try:
