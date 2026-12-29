@@ -46,12 +46,30 @@ This records compiler output and leaves correctness and timing as `not_run`.
 
 ### Checking RMSNorm on an NVIDIA GPU
 
+The [serial baseline](kernels/rmsnorm/candidate.cu) uses one thread per row.
+The [block variant](kernels/rmsnorm/variants/block.cu) distributes columns
+across 256 threads per row. Each warp reduces its sum of squares with
+shuffles. The first warp combines the eight partial sums in shared memory,
+then the whole block writes the normalized row. Both use the same fixed
+launch and numerical tolerances. A hardware speedup remains unmeasured.
+
 On a Linux CUDA machine, run the fixed checker against the baseline with
 
 ```bash
 kevolve optimize kernels/rmsnorm --backend cuda --architecture sm_89 \
   --iterations 0 --verify-rmsnorm
 ```
+
+To check the parallel kernel under identical conditions, run
+
+```bash
+kevolve optimize kernels/rmsnorm --variant block --backend cuda \
+  --architecture sm_89 --iterations 0 --verify-rmsnorm
+```
+
+On the Mac, use `--variant block` with the mock CLI to inspect the chosen
+source in JSON history. For actual CUDA compilation, compare `rmsnorm.*` and
+`rmsnorm-block.*` in the **cuda-sm_89** CI artifact.
 
 The [checker guide](kernels/rmsnorm/harness/README.md) covers prerequisites,
 cases, tolerances and a negative control. A `verified` result has no timing

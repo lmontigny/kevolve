@@ -5,10 +5,12 @@ set -euo pipefail
 output="$RUNNER_TEMP/cuda-sm_89"
 mkdir "$output"
 nvcc --version | tee "$output/nvcc.txt"
-for workload in rmsnorm attention; do
-  base="$output/$workload"
-  kernel="kernels/$workload/candidate.cu"
-  PYTHONPATH=src python3 -m kevolve optimize "kernels/$workload" \
+compile_kernel() {
+  local workload=$1 base="$output/$1${2:+-$2}"
+  local kernel="$base.cu"
+  local variant=()
+  if [[ -n ${2:-} ]]; then variant=(--variant "$2"); fi
+  PYTHONPATH=src python3 -m kevolve optimize "kernels/$workload" "${variant[@]}" \
     --backend cuda --architecture sm_89 --iterations 0 --history "$base.json"
   jq -e '
     .final_population == [] and (.attempts | length) == 1 and
@@ -16,6 +18,8 @@ for workload in rmsnorm attention; do
       .score == null and .feedback.architecture == "sm_89" and
       .feedback.correctness == "not_run" and .feedback.benchmark == "not_run")
   ' "$base.json"
+  # Use exactly the device source selected by the CLI, including for variants.
+  jq -j '.attempts[0].candidate.source' "$base.json" > "$kernel"
   nvcc --std=c++17 --gpu-architecture=sm_89 --ptx "$kernel" -o "$base.ptx" \
     2>&1 | tee "$base.nvcc.log"
   ptxas --gpu-name=sm_89 --verbose "$base.ptx" -o "$base.cubin" \
@@ -23,7 +27,12 @@ for workload in rmsnorm attention; do
   grep -Eq "^[[:space:]]*\\.visible[[:space:]]+\\.entry[[:space:]]+${workload}_candidate" "$base.ptx"
   grep -Eq 'Used [0-9]+ registers?' "$base.ptxas.log"
   test -s "$base.cubin"
-done
+}
+
+compile_kernel rmsnorm
+compile_kernel rmsnorm block
+grep -Fq 'shfl.sync.down' "$output/rmsnorm-block.ptx"
+compile_kernel attention
 
 # Compile the trusted host separately. Runtime validation requires a CUDA driver.
 nvcc --std=c++17 --gpu-architecture=sm_89 --compile src/kevolve/harness/verify.cu \
