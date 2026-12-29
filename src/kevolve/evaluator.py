@@ -81,6 +81,7 @@ class CudaEvaluator:
         *,
         architecture: str = "sm_89",
         verify_rmsnorm: bool = False,
+        seed: int = 0,
         timeout_seconds: float = 60.0,
         nvcc: str | Path | None = None,
         runner: CommandRunner | None = None,
@@ -91,6 +92,7 @@ class CudaEvaluator:
             raise ValueError("CUDA compilation timeout must be positive and finite")
         self._architecture = architecture
         self._verify_rmsnorm = verify_rmsnorm
+        self._seed = seed
         self.metric = "rmsnorm_correctness" if verify_rmsnorm else "compilation_only"
         self._timeout_seconds = timeout_seconds
         self._nvcc = str(nvcc) if nvcc is not None else None
@@ -135,7 +137,9 @@ class CudaEvaluator:
                 if not compiled:
                     status = EvaluationStatus.COMPILE_ERROR
                 elif self._verify_rmsnorm:
-                    status = self._verify(nvcc, build_directory, feedback)
+                    status = self._verify(
+                        nvcc, build_directory, feedback, self._held_out_seed(candidate)
+                    )
                 else:
                     status = EvaluationStatus.COMPILED
         except subprocess.TimeoutExpired as exc:
@@ -176,8 +180,17 @@ class CudaEvaluator:
             check=False,
         )
 
+    def _held_out_seed(self, candidate: Candidate) -> int:
+        # Stable for a run seed and candidate, but absent from candidate source.
+        payload = f"rmsnorm-held-out\0{self._seed}\0{candidate.source}".encode("utf-8")
+        return int.from_bytes(hashlib.sha256(payload).digest()[:8], "big")
+
     def _verify(
-        self, nvcc: str, directory: Path, feedback: dict[str, JsonValue]
+        self,
+        nvcc: str,
+        directory: Path,
+        feedback: dict[str, JsonValue],
+        held_out_seed: int,
     ) -> EvaluationStatus:
         # Only the installed package supplies host code. The workload supplies
         # device code via candidate.cubin, never a harness path or a host object.
@@ -192,7 +205,8 @@ class CudaEvaluator:
 
             stage = "harness_run"
             feedback["correctness"] = "error"
-            result = self._run(["./verify"], directory)
+            feedback["held_out_seed"] = str(held_out_seed)
+            result = self._run(["./verify", str(held_out_seed)], directory)
             feedback[stage] = self._diagnostics(result)
         except subprocess.TimeoutExpired as exc:
             feedback[stage] = {
