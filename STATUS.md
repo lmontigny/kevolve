@@ -14,7 +14,7 @@ Local mock search, CUDA compilation and an RMSNorm checker are available. No GPU
 
 ## Blockers and limits
 
-- The development Mac lacks an NVIDIA GPU. Compilation for sm_89 and execution of the checker still need hardware validation.
+- The development Mac lacks an NVIDIA GPU. Executing the checker and measuring latency still need hardware validation.
 - CUDA candidates have no timing score and cannot enter the active population.
 
 ## Completed
@@ -24,11 +24,12 @@ Local mock search, CUDA compilation and an RMSNorm checker are available. No GPU
 - CUDA compilation and failure capture for configurable architectures (PR #1).
 - Fixed RMSNorm reference and opt-in verification against five cases (PR #3).
 - Automated project tracking, GitHub CI, CodeQL scans and Pages deployment (PR #4).
+- GPU-free CUDA compilation for sm_89 with PTX, cubins and compiler diagnostics in CI (PR #5).
 
 ## Validation
 
 - **Mock search** — Tested
-- **CUDA compiler** — Simulated locally
+- **CUDA compiler** — nvcc in Linux CI
 - **CPU reference** — Tested
 - **RMSNorm on GPU** — Pending
 - **GPU benchmarks** — None yet

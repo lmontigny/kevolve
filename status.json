@@ -15,19 +15,20 @@
     "RMSNorm baseline and experimental MHA, GQA and MQA attention kernels.",
     "CUDA compilation and failure capture for configurable architectures (PR #1).",
     "Fixed RMSNorm reference and opt-in verification against five cases (PR #3).",
-    "Automated project tracking, GitHub CI, CodeQL scans and Pages deployment (PR #4)."
+    "Automated project tracking, GitHub CI, CodeQL scans and Pages deployment (PR #4).",
+    "GPU-free CUDA compilation for sm_89 with PTX, cubins and compiler diagnostics in CI (PR #5)."
   ],
   "next": [
     "Run the RMSNorm checker on the RTX 4070 Super. Confirm that the baseline passes and a deliberately broken kernel fails.",
     "Add CUDA-event timing after the hardware correctness checks pass."
   ],
   "blockers": [
-    "The development Mac lacks an NVIDIA GPU. Compilation for sm_89 and execution of the checker still need hardware validation.",
+    "The development Mac lacks an NVIDIA GPU. Executing the checker and measuring latency still need hardware validation.",
     "CUDA candidates have no timing score and cannot enter the active population."
   ],
   "validation": {
     "Mock search": "Tested",
-    "CUDA compiler": "Simulated locally",
+    "CUDA compiler": "nvcc in Linux CI",
     "CPU reference": "Tested",
     "RMSNorm on GPU": "Pending",
     "GPU benchmarks": "None yet"

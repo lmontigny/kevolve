@@ -38,6 +38,8 @@ Status: complete (2026-12-25)
 - Add `nvcc` compilation for `sm_89` with captured diagnostics. Implemented in
   the compilation-only evaluator slice; compiled candidates receive no score
   and cannot enter the active population.
+- PR #5 exercises the real CUDA compiler in GPU-free CI and archives PTX and
+  raw assembler diagnostics. Structured feedback remains in milestone 4.
 - Implemented the opt-in RMSNorm checker with five fixed cases, a CPU reference
   and fixed tolerances. Validate both passing and failing kernels on hardware.
 - Benchmark correct candidates with CUDA events, warmups, repeated samples, and

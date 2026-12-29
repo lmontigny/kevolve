@@ -60,6 +60,26 @@ jobs:
           kevolve optimize kernels/rmsnorm --backend mock --iterations 30 --population 5 \
             --history "$RUNNER_TEMP/rmsnorm.json"
 
+  cuda:
+    name: CUDA 13.0.2 / sm_89 compile only
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned NVIDIA compiler components
+        run: bash .github/scripts/install-cuda.sh
+      - name: Compile baselines, inspect PTX and build the checker object
+        run: bash .github/scripts/compile-cuda.sh
+      - name: Save compiler outputs and failure diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cuda-sm_89
+          path: ${{ runner.temp }}/cuda-sm_89/
+          retention-days: 14
+
   review:
     name: CodeQL / ${{ matrix.language }}
     runs-on: ubuntu-24.04
@@ -99,7 +119,7 @@ jobs:
 
   deploy:
     name: Publish GitHub Pages
-    needs: [tests, review, site]
+    needs: [tests, cuda, review, site]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 10

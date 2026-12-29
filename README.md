@@ -74,6 +74,14 @@ runs the tests on Linux and macOS for pull requests to `main` and pushes to
 contains the fixed harness and run the mock CLI. GPU validation remains a
 [separate hardware check](kernels/rmsnorm/harness/README.md).
 
+The GPU-free Linux job uses NVIDIA CUDA 13.0.2 to compile RMSNorm and
+attention for `sm_89` through the CLI. It also compiles the trusted checker
+separately and assembles the emitted PTX with verbose `ptxas` diagnostics.
+Open a CI run and download **cuda-sm_89** under Artifacts within 14 days.
+The archive includes the compiler version, JSON histories, PTX, cubins and
+logs. Inspect `*.ptxas.log` for reported registers, shared memory and spills.
+An omitted field is unknown. Compilation supplies no correctness or timing score.
+
 CodeQL scans Python, C/C++ and GitHub Actions for security issues. Review
 numerical correctness and CUDA changes separately using the
 [review checklist](.github/pull_request_template.md). Where GitHub Copilot

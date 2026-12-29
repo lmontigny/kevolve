@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Compile only. Never execute a candidate or link its host code into the checker.
+set -euo pipefail
+
+output="$RUNNER_TEMP/cuda-sm_89"
+mkdir "$output"
+nvcc --version | tee "$output/nvcc.txt"
+for workload in rmsnorm attention; do
+  base="$output/$workload"
+  kernel="kernels/$workload/candidate.cu"
+  PYTHONPATH=src python3 -m kevolve optimize "kernels/$workload" \
+    --backend cuda --architecture sm_89 --iterations 0 --history "$base.json"
+  jq -e '
+    .final_population == [] and (.attempts | length) == 1 and
+    (.attempts[0].evaluation | .status == "compiled" and .is_mock == false and
+      .score == null and .feedback.architecture == "sm_89" and
+      .feedback.correctness == "not_run" and .feedback.benchmark == "not_run")
+  ' "$base.json"
+  nvcc --std=c++17 --gpu-architecture=sm_89 --ptx "$kernel" -o "$base.ptx" \
+    2>&1 | tee "$base.nvcc.log"
+  ptxas --gpu-name=sm_89 --verbose "$base.ptx" -o "$base.cubin" \
+    2>&1 | tee "$base.ptxas.log"
+  grep -Eq "^[[:space:]]*\\.visible[[:space:]]+\\.entry[[:space:]]+${workload}_candidate" "$base.ptx"
+  grep -Eq 'Used [0-9]+ registers?' "$base.ptxas.log"
+  test -s "$base.cubin"
+done
+
+# Compile the trusted host separately. Runtime validation requires a CUDA driver.
+nvcc --std=c++17 --gpu-architecture=sm_89 --compile src/kevolve/harness/verify.cu \
+  -o "$RUNNER_TEMP/verify.o" 2>&1 | tee "$output/harness.log"
