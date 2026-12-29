@@ -1,6 +1,7 @@
 // Standalone trusted host program. No candidate source or host object is linked.
 #include <cuda.h>
 
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -50,7 +51,18 @@ bool parse_seed(const char* text, std::uint64_t* seed) {
   return true;
 }
 
-bool verify(CUfunction kernel, rmsnorm::Case c, const char* label) {
+// One fixed comparison workload for every candidate, independent of the seed
+// used for held-out tests. Each sample is the mean time per launch in ms.
+constexpr rmsnorm::Case timing_case{1024, 4096, 1e-5f, 1.f, 0x726d736e6f726dULL};
+constexpr int launches = 10;
+struct Timing {
+  int warmups = 0;
+  float warmup_ms = 0;
+  std::array<float, 11> samples{};
+};
+
+bool verify(CUfunction kernel, rmsnorm::Case c, const char* label,
+            Timing* timing = nullptr) {
   const rmsnorm::Inputs inputs(c);
   const auto expected = rmsnorm::reference(c, inputs);
   std::vector<float> actual(expected.size(), std::numeric_limits<float>::quiet_NaN());
@@ -64,29 +76,69 @@ bool verify(CUfunction kernel, rmsnorm::Case c, const char* label) {
   CUDA(cuMemcpyHtoD(weight, inputs.weight.data(), weight_bytes));
   CUDA(cuMemcpyHtoD(output, actual.data(), bytes));
   void* args[] = {&x, &weight, &output, &c.rows, &c.width, &c.epsilon};
-  CUDA(cuLaunchKernel(kernel, c.rows, 1, 1, 256, 1, 1, 0, nullptr, args, nullptr));
+  const auto launch = [&]() {
+    CUDA(cuLaunchKernel(kernel, c.rows, 1, 1, 256, 1, 1, 0, nullptr, args, nullptr));
+  };
+  const auto matches_reference = [&]() {
+    CUDA(cuMemcpyDtoH(actual.data(), output, bytes));
+    for (size_t i = 0; i < actual.size(); ++i) {
+      if (!rmsnorm::matches(actual[i], expected[i])) {
+        std::fprintf(stderr, "%s %dx%d index %zu: expected %.9g, got %.9g\n",
+                     label, c.rows, c.width, i, expected[i], actual[i]);
+        return false;
+      }
+    }
+    return true;
+  };
+
+  launch();
   CUDA(cuCtxSynchronize());
-  CUDA(cuMemcpyDtoH(actual.data(), output, bytes));
+  bool passed = matches_reference();
+  if (passed && timing) {
+    CUevent start, stop;
+    CUDA(cuEventCreate(&start, CU_EVENT_DEFAULT));
+    CUDA(cuEventCreate(&stop, CU_EVENT_DEFAULT));
+    // A handful of launches can finish before a cold GPU ramps up.
+    CUDA(cuEventRecord(start, nullptr));
+    do {
+      for (int i = 0; i < launches; ++i) launch();
+      timing->warmups += launches;
+      CUDA(cuEventRecord(stop, nullptr));
+      CUDA(cuEventSynchronize(stop));
+      CUDA(cuEventElapsedTime(&timing->warmup_ms, start, stop));
+    } while (timing->warmup_ms < 500.f && timing->warmups < 100000);
+    for (float& sample : timing->samples) {
+      // Reset to quiet NaN outside the timed interval.
+      CUDA(cuMemsetD32(output, 0x7fc00000u, actual.size()));
+      CUDA(cuEventRecord(start, nullptr));
+      for (int i = 0; i < launches; ++i) launch();
+      CUDA(cuEventRecord(stop, nullptr));
+      CUDA(cuEventSynchronize(stop));
+      CUDA(cuEventElapsedTime(&sample, start, stop));
+      sample /= launches;
+    }
+    CUDA(cuEventDestroy(stop));
+    CUDA(cuEventDestroy(start));
+    passed = matches_reference();
+  }
   CUDA(cuMemFree(output));
   CUDA(cuMemFree(weight));
   CUDA(cuMemFree(x));
-  for (size_t i = 0; i < actual.size(); ++i) {
-    if (!rmsnorm::matches(actual[i], expected[i])) {
-      std::fprintf(stderr, "%s %dx%d index %zu: expected %.9g, got %.9g\n",
-                   label, c.rows, c.width, i, expected[i], actual[i]);
-      return false;
-    }
-  }
-  return true;
+  return passed;
 }
 
 }  // namespace
 
-// Usage: verify [held-out-seed]. Without a seed, a fixed default is used.
+// Usage: verify [held-out-seed [--benchmark]].
 int main(int argc, char** argv) {
   std::uint64_t seed = rmsnorm::default_held_out_seed;
-  if (argc > 2 || (argc == 2 && !parse_seed(argv[1], &seed))) {
-    std::fprintf(stderr, "Expected at most one decimal held-out seed\n");
+  const bool benchmark = argc == 3 && std::strcmp(argv[2], "--benchmark") == 0;
+  if ((argc > 2 && !benchmark) || (argc >= 2 && !parse_seed(argv[1], &seed))) {
+    std::fprintf(stderr, "Usage: verify [held-out-seed [--benchmark]]\n");
+    return 1;
+  }
+  if (benchmark && std::getenv("VGPU_GPU")) {
+    std::fprintf(stderr, "Refusing to time a simulated GPU\n");
     return 1;
   }
   CUDA(cuInit(0));
@@ -109,10 +161,33 @@ int main(int argc, char** argv) {
   }
   for (int i = 0; passed && i < rmsnorm::held_out_count; ++i)
     passed = verify(kernel, rmsnorm::held_out_case(seed, i), "held-out");
+  Timing timing;
+  char gpu[256]{};
+  int major = 0, minor = 0, driver = 0;
+  if (passed && benchmark) {
+    CUDA(cuDeviceGetName(gpu, sizeof(gpu), device));
+    CUDA(cuDeviceGetAttribute(&major, CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MAJOR, device));
+    CUDA(cuDeviceGetAttribute(&minor, CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MINOR, device));
+    CUDA(cuDriverGetVersion(&driver));
+    passed = verify(kernel, timing_case, "benchmark", &timing);
+  }
   CUDA(cuModuleUnload(module));
   CUDA(cuCtxSetCurrent(nullptr));
   CUDA(cuDevicePrimaryCtxRelease(device));
   if (!passed) return 2;
   std::puts("RMSNorm verified");
+  if (benchmark) {
+    std::printf("%s\n", gpu);
+    std::printf("{\"rows\":%d,\"width\":%d,\"warmups\":%d,\"warmup_ms\":%.9g,"
+                "\"launches_per_sample\":%d,"
+                "\"architecture\":\"sm_%d%d\",\"driver_api\":%d,\"cuda_headers\":%d,"
+                "\"samples_ms\":[",
+                timing_case.rows, timing_case.width, timing.warmups, timing.warmup_ms,
+                launches, major, minor,
+                driver, CUDA_VERSION);
+    for (size_t i = 0; i < timing.samples.size(); ++i)
+      std::printf("%s%.9g", i ? "," : "", timing.samples[i]);
+    std::puts("]}");
+  }
   return 0;
 }
