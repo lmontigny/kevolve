@@ -65,6 +65,23 @@ by about 0.24%. Their sample ranges overlapped (0.173318–0.174198 and
 0.173875–0.174506 ms). A single sweep cannot establish a reliable advantage
 between those two shuffle instructions.
 
+## Repeatability
+
+Two shorter searches used the same protocol and seed. Both included the
+serial baseline and the two leading configurations. Times are median ms
+per launch for eight active warps and one accumulator in the parallel columns.
+
+| Search run | Serial | Shuffle down | Shuffle XOR |
+| --- | ---: | ---: | ---: |
+| Six variants, `20261229T112816Z-0ae34654` | 1.335910 | 0.173862 | 0.174371 |
+| Full sweep, `20261229T112915Z-ddde2cfd` | 1.314406 | 0.173875 | 0.174285 |
+| Six variants, `20261229T131203Z-41570826` | 1.311290 | 0.174134 | 0.173670 |
+
+XOR led in the last run and shuffle down led in the first two. Both stayed
+near 0.174 ms. The change in measured ranking also changed which parent
+the search selected for the sixth mutation. The seed fixes tie breaking,
+while hardware timings can change the search path.
+
 ## Measurement conditions
 
 - Run `20261229T112915Z-ddde2cfd`, Modal CLI 1.7.1, Tesla T4, 15,360 MiB,
@@ -81,5 +98,3 @@ between those two shuffle instructions.
 - An earlier pilot with just five warm-up launches showed pronounced drift
   in the serial samples. It is excluded. With at least 500 ms of warm-up the
   serial samples ranged from 1.312957 to 1.316045 ms in the full sweep.
-  A separate six-variant run with the same protocol measured 1.335910 ms
-  for serial and 0.173862 ms for the default block kernel.

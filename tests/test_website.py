@@ -59,14 +59,14 @@ class WebsiteTests(unittest.TestCase):
     def test_milestone_and_next_step_flow_to_both_outputs(self) -> None:
         source = self.root / "status.json"
         data = json.loads(source.read_text())
-        data["milestone"] = 3
+        data["milestone"] = 4
         data["next"] = ["A & B <check>"]
         source.write_text(json.dumps(data))
         markdown, page = render(self.root)
-        self.assertIn("## Milestone 3 — LLM-guided evolution", markdown)
+        self.assertIn("## Milestone 4 — Compiler feedback", markdown)
         self.assertIn("A & B <check>", markdown)
         self.assertIn("A &amp; B &lt;check&gt;", page)
-        self.assertIn("LLM-guided evolution</h3><span>In progress", page)
+        self.assertIn("Compiler feedback</h3><span>In progress", page)
         self.assertEqual(page.count('class="active"'), 1)
         self.assertEqual(render(self.root), (markdown, page))
 
@@ -103,6 +103,9 @@ class WebsiteTests(unittest.TestCase):
         self.assertIn("--generator rmsnorm", normalized)
         self.assertIn("__shfl_xor_sync", normalized)
         self.assertIn("variants/block.cu", normalized)
+        self.assertIn("docs/modal-t4.md", page)
+        self.assertIn("modal run scripts/modal_rmsnorm.py", normalized)
+        self.assertNotIn("Measure · planned", normalized)
 
     def test_site_uses_escaped_repository_kernel_source(self) -> None:
         kernel = self.root / "kernels/rmsnorm/variants/block.cu"

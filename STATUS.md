@@ -5,7 +5,7 @@ Updated 2026-12-29
 
 ## Milestone 3 — LLM-guided evolution
 
-On a Modal Tesla T4, the existing block kernel was fastest among 32 RMSNorm configurations. At 1,024 × 4,096 FP32 it took 0.173875 ms versus 1.314406 ms for the serial baseline, a 7.56× speedup.
+On a Modal Tesla T4, the fastest of 32 parallel RMSNorm configurations took 0.173875 ms versus 1.314406 ms for the serial baseline. That is a 7.56× speedup at 1,024 × 4,096 FP32.
 
 ## Next
 
@@ -15,7 +15,7 @@ On a Modal Tesla T4, the existing block kernel was fastest among 32 RMSNorm conf
 ## Blockers and limits
 
 - The T4 result covers one shape and a serial baseline. It cannot predict speedups on the RTX 4070 Super.
-- The two fastest configurations had overlapping sample ranges. Repeat measurements before choosing between them.
+- Shuffle down and XOR traded first place across runs. Neither consistently won.
 - Rubin cubins trigger invalid reads in PantheonSim 0.2.3. Only the PTX path passed on that profile.
 
 ## Completed
