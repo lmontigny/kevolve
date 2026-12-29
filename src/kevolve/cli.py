@@ -81,6 +81,7 @@ def optimize(args: argparse.Namespace) -> int:
         else CudaEvaluator(
             architecture=args.architecture,
             verify_rmsnorm=args.verify_rmsnorm,
+            seed=args.seed,
             timeout_seconds=args.compile_timeout,
         )
     )

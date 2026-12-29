@@ -44,6 +44,9 @@ Status: complete (2026-12-25)
   and fixed tolerances. Validate both passing and failing kernels on hardware.
 - Exercise the checker in a separate [simulation experiment](docs/gpu-simulators.md)
   with a no-op negative control. Keep simulated results outside the population.
+- The [GPU-free evaluation note](docs/gpu-free-evaluation.md) finds no
+  simulator that yields `sm_89` timings. Simulator counters may later drive
+  feedback or an `estimated` cost model; performance still needs hardware.
 - Benchmark correct candidates with CUDA events, warmups, repeated samples, and
   summary statistics.
 - Record environment and toolchain metadata needed to interpret results.
