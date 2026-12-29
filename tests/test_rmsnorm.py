@@ -55,6 +55,7 @@ class RmsnormTests(unittest.TestCase):
             with (
                 patch("kevolve.evaluator.shutil.which", return_value="nvcc"),
                 patch("kevolve.evaluator.subprocess.run", runner),
+                patch("kevolve.evaluator.run_probe", return_value={"available": False}),
                 contextlib.redirect_stdout(io.StringIO()),
             ):
                 code = main([

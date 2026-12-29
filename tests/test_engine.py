@@ -22,6 +22,9 @@ class RaisingEvaluator:
     def evaluate(self, candidate):
         raise OSError(f"cannot evaluate {candidate.candidate_id}")
 
+    def environment(self):
+        raise RuntimeError("probe failed")
+
 
 class EvolutionEngineTests(unittest.TestCase):
     def test_records_successes_and_failures_and_checkpoints(self) -> None:
@@ -48,7 +51,10 @@ class EvolutionEngineTests(unittest.TestCase):
             self.assertLessEqual(len(outcome.population), 2)
 
             persisted = json.loads(path.read_text(encoding="utf-8"))
-            self.assertEqual(persisted["version"], 1)
+            self.assertEqual(persisted["version"], 2)
+            environment = persisted["environment"]
+            self.assertEqual(environment["evaluator"]["backend"], "mock")
+            self.assertIn("python_version", environment["host"])
             self.assertEqual(persisted["run_id"], "test-run")
             self.assertEqual(len(persisted["attempts"]), 5)
             self.assertEqual(
@@ -98,6 +104,10 @@ class EvolutionEngineTests(unittest.TestCase):
             self.assertIn("OSError", attempt.error)
             self.assertEqual(attempt.candidate["source"], "initial")
             self.assertTrue(path.is_file())
+            self.assertEqual(
+                outcome.history.environment["evaluator"],
+                {"error": "RuntimeError: probe failed"},
+            )
 
 
 if __name__ == "__main__":
