@@ -1,0 +1,55 @@
+name: Attention model
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/attention-model.yml
+
+permissions:
+  contents: read
+
+jobs:
+  model:
+    name: GTSim / H100 FA3 reference on CPU
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # Run only the pinned upstream reference. No generated CUDA is involved.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: SJTU-ReArch-Group/GTSim
+          ref: 45a996c1585e60e98194057d94f7e664d41150ba
+          persist-credentials: false
+      - name: Build and verify upstream reference results
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 2
+          ctest --test-dir build --output-on-failure --no-tests=error
+          python3 scripts/run_reference.py --build-dir build --verify
+      - name: Compare KV sharing in the H100 model
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "### GTSim H100 FA3 reference on CPU"
+            echo "Simulated cycles only. No GPU timing or kevolve candidate score."
+            echo
+            echo "| Q/KV tokens | Query heads | KV heads | Topology | Model cycles |"
+            echo "| --- | --- | --- | --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for tokens in 128 512; do
+            for topology in MHA GQA MQA; do
+              case "$topology" in
+                MHA) kv=32 ;;
+                GQA) kv=8 ;;
+                MQA) kv=1 ;;
+              esac
+              echo "Model: $topology, tokens=$tokens, heads=32/$kv"
+              timeout 60 build/gtsim_fa3 1 32 "$kv" "$tokens" "$tokens" | tee model.log
+              cycles=$(awk '/^Total cycles:/ {print $3}' model.log)
+              [[ $cycles =~ ^[1-9][0-9]*$ && $cycles -lt 100000000 ]] || exit 1
+              echo "| $tokens | 32 | $kv | $topology | $cycles |" >> "$GITHUB_STEP_SUMMARY"
+            done
+          done

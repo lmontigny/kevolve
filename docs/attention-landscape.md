@@ -1,6 +1,6 @@
 # Attention kernel landscape for kevolve
 
-Last reviewed: 2026-12-25.
+Last reviewed: 2026-12-29.
 
 This note separates model topology, execution algorithm, and KV-cache layout.
 Those dimensions are often described as alternatives even though many can be
@@ -73,6 +73,27 @@ shape immediately:
 The harness must report each shape separately. An aggregate objective may only
 be added with documented weights; otherwise evolution can hide regressions on
 important shapes behind one favorable average.
+
+## CPU experiment with a FlashAttention-3 model
+
+The [Attention model workflow](../.github/workflows/attention-model.yml)
+asks whether the H100 model in [GTSim](https://github.com/SJTU-ReArch-Group/GTSim/tree/45a996c1585e60e98194057d94f7e664d41150ba)
+distinguishes the three KV layouts above. It builds the pinned upstream source
+on a Linux CPU and checks its reference outputs before running the comparison.
+Open **Actions → Attention model → Run workflow** and read the run summary.
+
+Hold batch at 1, query heads at 32 and head dimension at 128. For each of
+128 and 512 tokens, compare 32, 8 and 1 KV heads. The
+[FA3 builder](https://github.com/SJTU-ReArch-Group/GTSim/blob/45a996c1585e60e98194057d94f7e664d41150ba/workloads/fa3/fa3_h100.cpp)
+assigns a shared K/V matrix identity to each group of query heads. The
+number of unique K/V elements falls by factors of 4 and 32. This alone
+does not tell us how many loads reach memory or how long a kernel takes.
+
+These are simulated cycles for a hand-written H100 graph. The
+[public release](https://github.com/SJTU-ReArch-Group/GTSim/blob/45a996c1585e60e98194057d94f7e664d41150ba/docs/release-scope.md)
+has no general CUDA frontend or Blackwell FA4 builder. It cannot verify
+kevolve's attention candidate or predict performance on Ada, B300 or Rubin.
+The experiment produces no search score or hardware benchmark.
 
 ## Primary references
 
