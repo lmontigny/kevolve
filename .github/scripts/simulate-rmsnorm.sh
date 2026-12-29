@@ -34,8 +34,16 @@ c++ -std=c++17 -x c++ -I"$CUDA_ROOT/include" src/kevolve/harness/verify.cu \
   -L"$sim" -lcuda -o "$work/verify"
 run_checker() (
   cd "$work"
-  LD_LIBRARY_PATH="$sim:$sim/shim" timeout 90 ./verify
+  LD_LIBRARY_PATH="$sim:$sim/shim" timeout 90 ./verify "$@"
 )
+
+# A simulator must never produce CUDA event scores.
+timing_exit=0
+run_checker 0 --benchmark > "$work/timing-guard.log" 2>&1 || timing_exit=$?
+if [[ $timing_exit != 1 ]] || ! grep -Fxq "Refusing to time a simulated GPU" "$work/timing-guard.log"; then
+  cat "$work/timing-guard.log" >&2
+  exit 1
+fi
 
 # Save ordinary compilation history separately from the simulator results.
 # The first proposal is the default block kernel. Test every allowed tuning.

@@ -48,13 +48,15 @@ Status: complete (2026-12-25)
 - Screen generated RMSNorm kernels with an opt-in compilation or verification
   gate. The [first complete sweep](https://github.com/lmontigny/kevolve/actions/runs/52507586655)
   covered the serial baseline and all 32 configurations on three simulated profiles.
-  Hardware validation and timing remain open.
+  The physical T4 check is documented in the [hardware experiment](docs/modal-t4.md).
 - The [GPU-free evaluation note](docs/gpu-free-evaluation.md) finds no
   simulator that yields `sm_89` timings. Simulator counters may later drive
   feedback or an `estimated` cost model. Performance still needs hardware.
-- Benchmark correct candidates with CUDA events, warmups, repeated samples, and
-  summary statistics.
-- Record environment and toolchain metadata needed to interpret results.
+- Implemented opt-in hardware ranking using the median of 11 CUDA-event
+  samples after warm-up. The Modal T4 runner exercises the same checker.
+- Version 2 histories include host and toolchain metadata, GPU information,
+  checker digests and per-candidate timing samples for measured runs.
+- Repeat the T4 experiment on the original RTX 4070 Super target.
 
 ## Milestone 3 — LLM-guided evolution
 
@@ -63,8 +65,9 @@ Status: complete (2026-12-25)
   A model can select only an index into the allowed configurations. Errors
   consume a recorded attempt and the next iteration keeps a passing parent.
 - Test a live model and compare it with seeded selection under equal budgets.
-- Add hardware performance feedback and broader transformations while preserving
-  the separation between candidate source and the trusted harness.
+- The optional selector receives the measured parent median when available.
+  Test broader transformations while preserving the separation between
+  candidate source and the trusted harness.
 
 ## Milestone 4 — Compiler feedback
 

@@ -62,3 +62,26 @@ before the shape.
 They stop a candidate from passing by special-casing the five public shapes
 or their closed-form inputs. They are not secret from anyone who reads the
 harness source.
+
+## Hardware timing
+
+`--benchmark-rmsnorm` enables verification and a fixed FP32 timing case.
+It runs only after the five public and four held-out cases pass. The checker
+uses 1,024 rows of width 4,096 with epsilon 1e-5 and reproducible random data.
+It verifies this larger shape against the same CPU reference before warm-up
+and checks the final timed output again.
+
+Warm-up uses batches of ten launches until CUDA events report at least
+500 ms. A cap of 100,000 warm-up launches prevents an infinite loop. A run
+that misses the minimum is rejected. Each of 11 samples measures ten
+launches on the default stream using CUDA driver events. The checker
+resets the output to NaN before each sample. Allocation, data transfers,
+reset and CPU comparisons are outside the timed interval.
+
+The score is the median of the 11 per-launch means in milliseconds. Lower
+is better. Inspect `attempts[].evaluation.feedback.timing` for all samples,
+the actual warm-up count and duration, the device and CUDA versions.
+An incorrect result, driver failure, malformed report or architecture
+mismatch receives no score. Use a physical GPU and the native architecture.
+The checker refuses benchmark mode when the project's simulator profile
+variable `VGPU_GPU` is set.

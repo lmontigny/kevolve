@@ -54,8 +54,9 @@ until the first end-to-end CUDA workflow is established.
 
 - **Candidate**: immutable source plus identity and lineage metadata.
 - **Mutation generator**: proposes a candidate from a parent and prior feedback.
-- **Evaluator**: returns a structured success or failure result. A mock evaluator
-  is used for local development; CUDA evaluation is added later.
+- **Evaluator** — returns a structured success or failure result. Mock mode
+  supports local development. The CUDA evaluator compiles candidates and can
+  verify or benchmark RMSNorm with the installed host checker.
 - **Evolution engine**: generates, evaluates, records, ranks, and selects.
 - **Experiment history**: append-only JSON records for an optimization run.
   Version 2 adds an `environment` block: interpreter and OS, plus the
@@ -63,9 +64,12 @@ until the first end-to-end CUDA workflow is established.
   driver and compute capability, target architecture and fixed-harness
   SHA-256 digests). Host names, user names and tool paths are omitted.
 
-Real evaluators will report correctness, CUDA-event timing, and compiler data
-such as PTX, registers, shared memory, and spills. The milestone-1 mock evaluator
-returns explicitly labelled deterministic mock scores only.
+Hardware runs rank only candidates that pass verification and return a valid
+CUDA-event sample set. The score is median milliseconds per launch at one
+fixed shape. Keep separate histories for different devices. Compile-only,
+verification-only and simulation results supply no hardware fitness score.
+The optional Modal runner invokes the same CUDA evaluator on a remote T4.
+It is outside the Python package and requires explicit invocation.
 
 ## Target command
 

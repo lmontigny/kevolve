@@ -35,7 +35,7 @@ def experiment(iterations: int, seed: int, verify_only: bool) -> dict:
         "--format=csv,noheader",
     ], text=True).strip()
     print(info)
-    if "T4" not in info or "7.5" not in info:
+    if info.split(", ")[:2] != ["Tesla T4", "7.5"]:
         raise RuntimeError(f"Expected a T4 with compute capability 7.5, got {info}")
     result = {
         "version": 1, "image": IMAGE, "gpu": info,
@@ -64,6 +64,8 @@ def experiment(iterations: int, seed: int, verify_only: bool) -> dict:
                 command, cwd=tmp, env={**os.environ, "PYTHONPATH": "/work/src"},
                 capture_output=True, text=True,
             )
+            if name == "control":
+                print("No-op control (numerical failure expected)")
             print(process.stdout, process.stderr)
             data = json.loads(history.read_text()) if history.is_file() else None
             result[name] = {
@@ -74,9 +76,12 @@ def experiment(iterations: int, seed: int, verify_only: bool) -> dict:
                 break
             if name == "control":
                 attempt = data["attempts"][0]
+                evaluation = attempt["evaluation"]
                 if (process.returncode != 1 or attempt["status"] != "incorrect"
-                        or attempt["evaluation"]["score"] is not None or data["final_population"]):
+                        or evaluation["score"] is not None or data["final_population"]
+                        or evaluation["feedback"]["benchmark"] != "not_run"):
                     break
+                print("No-op rejected without a timing score. Starting search.")
     return result
 
 
