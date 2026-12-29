@@ -5,16 +5,16 @@ Updated 2026-12-29
 
 ## Milestone 2 — CUDA evaluator and fixed harness
 
-CI compiles CUDA kernels and checks RMSNorm in simulation on Ada, B300 and Rubin profiles. No GPU performance result is claimed yet.
+All 32 generated RMSNorm kernels passed the fixed checker in simulation on Ada, B300 and Rubin profiles. GPU timing is still pending.
 
 ## Next
 
-- Run the RMSNorm checker on the RTX 4070 Super. Confirm that both serial and block kernels pass and a deliberately broken kernel fails.
+- Validate the serial baseline, generated kernels and no-op control on the RTX 4070 Super.
 - Add CUDA-event timing after the hardware correctness checks pass.
 
 ## Blockers and limits
 
-- The development Mac lacks an NVIDIA GPU. Executing the checker and measuring latency still need hardware validation.
+- Simulation checks numerical outputs. Ranking these kernels requires timing on a physical GPU.
 - CUDA candidates have no timing score and cannot enter the active population.
 - Rubin cubins trigger invalid reads in PantheonSim 0.2.3. Only the PTX path passed on that profile.
 
@@ -28,14 +28,17 @@ CI compiles CUDA kernels and checks RMSNorm in simulation on Ada, B300 and Rubin
 - GPU-free CUDA compilation for sm_89 with PTX, cubins and compiler diagnostics in CI (PR #5).
 - Simulated RMSNorm baseline and no-op controls on Ada and B300 cubins and Rubin PTX (PR #6).
 - Parallel RMSNorm block reduction with warp shuffles and shared memory, selectable with --variant block.
+- Seeded RMSNorm mutations across 32 settings, optional Ollama selection and unscored CUDA screening with failure history.
 
 ## Validation
 
 - **Mock search** — Tested
+- **CUDA mutations** — 32 configurations
+- **Ollama selector** — Test doubles only
 - **CUDA compiler** — nvcc in Linux CI
 - **CPU reference** — Tested
-- **Simulated cubins** — Ada, B300
-- **Simulated Rubin** — PTX only
+- **Simulated cubins** — 32/32 on Ada and B300
+- **Simulated Rubin** — 32/32 via PTX
 - **RMSNorm on GPU** — Pending
 - **GPU benchmarks** — None yet
 

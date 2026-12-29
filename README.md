@@ -18,8 +18,57 @@ history separate so each part can be replaced independently.
 python3 -m venv .venv
 . .venv/bin/activate
 python3 -m pip install -e .
-kevolve optimize kernels/rmsnorm --iterations 30 --population 5
+kevolve optimize kernels/rmsnorm --generator rmsnorm --iterations 6
 ```
+
+### Generate real CUDA mutations
+
+This runs the [RMSNorm generator](src/kevolve/rmsnorm.py) locally and scores
+the resulting CUDA source with the deterministic **mock** evaluator. You can
+inspect each candidate in the JSON history without CUDA or a model. The
+default `smoke` generator still only adds comments for plumbing tests.
+
+The first seeded proposal replaces the [serial baseline](kernels/rmsnorm/candidate.cu)
+with the [block kernel](kernels/rmsnorm/variants/block.cu). Later proposals
+prefer untried configurations with fewer changes from their parent. The
+generator varies active warps (1, 2, 4 or 8), independent FP32 accumulators
+per thread (1, 2, 4 or 8) and shuffle type (down or XOR). All 32 combinations
+keep the 256-thread launch fixed. Starting from `--variant block` leaves 31
+other combinations. Use `--seed` to change deterministic tie breaking.
+
+With `nvcc`, compile the entire set and record the source, parent IDs and
+diagnostics in one history file.
+
+```bash
+kevolve optimize kernels/rmsnorm --generator rmsnorm --iterations 32 \
+  --backend cuda --architecture sm_89 --history .kevolve/screen.json
+```
+
+On the target GPU, add `--verify-rmsnorm` to require the fixed checker to
+pass before using a child as the next parent. Without it, the only gate is
+compilation. Failed mutations consume an attempt and leave the previous
+parent in place. A failed baseline stops the run. Any failure in the sweep
+returns a nonzero exit code. Untimed CUDA results have no score and cannot
+enter the ranked population.
+
+The [GPU-free simulation run](https://github.com/lmontigny/kevolve/actions/runs/52507586655)
+checked all 32 generated kernels plus the serial baseline on each profile.
+Download **rmsnorm-screen** artifacts from the
+[workflow](https://github.com/lmontigny/kevolve/actions/workflows/simulation.yml)
+within 14 days for the generated `.cu` files, compile-only history and
+separate simulator logs. These checks establish no GPU speedup.
+
+### Optional model guidance
+
+If you already run Ollama with a local model, add `--ollama-model MODEL_NAME`
+to either generator command above. Each iteration sends the parent source,
+evaluation feedback and remaining choices to the
+[Ollama API](https://docs.ollama.com/api/generate) on `127.0.0.1:11434`.
+Only use a service and model you trust with those inputs. Kevolve never
+downloads a model. The [selector](src/kevolve/ollama.py) accepts a single
+integer choice in JSON. Only constants from the fixed search space can enter
+the template. Invalid replies and timeouts appear as `mutation_error` in
+history. This path has been tested with simulated model replies.
 
 ### Developing on an Apple Silicon Mac
 
@@ -101,7 +150,7 @@ logs. Inspect `*.ptxas.log` for reported registers, shared memory and spills.
 An omitted field is unknown. Compilation supplies no correctness or timing score.
 
 The [RMSNorm simulation workflow](https://github.com/lmontigny/kevolve/actions/workflows/simulation.yml)
-checks Ada and B300 cubins and Rubin PTX on CPU runners. The
+checks generated variants on Ada and B300 cubins and Rubin PTX on CPU runners. The
 [simulator comparison](docs/gpu-simulators.md) explains the controls,
 the Rubin machine-code failure and the limits of these results.
 

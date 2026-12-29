@@ -35,9 +35,12 @@ class WebsiteTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        for name in ("status.json", "PLAN.md", "website/index.template.html", "website/styles.css"):
+        for name in (
+            "status.json", "PLAN.md", "website/index.template.html", "website/styles.css",
+            "kernels/rmsnorm/candidate.cu", "kernels/rmsnorm/variants/block.cu",
+        ):
             target = self.root / name
-            target.parent.mkdir(exist_ok=True)
+            target.parent.mkdir(exist_ok=True, parents=True)
             shutil.copyfile(repository / name, target)
         self.site = self.root / "public"
         build(self.root, check=False, site=self.site)
@@ -97,7 +100,16 @@ class WebsiteTests(unittest.TestCase):
         status = json.loads((self.root / "status.json").read_text())
         self.assertIn(status["summary"], normalized)
         self.assertIn("mock_cost_units", normalized)
-        self.assertIn("illustrative", normalized)
+        self.assertIn("--generator rmsnorm", normalized)
+        self.assertIn("__shfl_xor_sync", normalized)
+        self.assertIn("variants/block.cu", normalized)
+
+    def test_site_uses_escaped_repository_kernel_source(self) -> None:
+        kernel = self.root / "kernels/rmsnorm/variants/block.cu"
+        kernel.write_text(kernel.read_text().replace("if constexpr", "// <example>\n    if constexpr"))
+        _, page = render(self.root)
+        self.assertIn("// &lt;example&gt;", page)
+        self.assertNotIn("<example>", page)
 
 
 if __name__ == "__main__":

@@ -9,10 +9,19 @@ import re
 import shutil
 from string import Template
 import sys
+from textwrap import dedent
 
 
 ROOT = Path(__file__).resolve().parents[1]
 CI_URL = "https://github.com/lmontigny/kevolve/actions/workflows/ci.yml?query=branch%3Amain"
+
+
+def excerpt(path: Path, start: str, stop: str) -> str:
+    """Show the actual checked-in kernel. Fail the site build if the example drifts."""
+    source = path.read_text(encoding="utf-8")
+    first = source.index(start)
+    last = source.index(stop, first)
+    return escape(dedent(source[first:last]).rstrip())
 
 
 def render(root: Path) -> tuple[str, str]:
@@ -86,11 +95,14 @@ def render(root: Path) -> tuple[str, str]:
           </article>""")
     lines.extend(["", "[Detailed implementation plan](PLAN.md)", ""])
     template = (root / "website" / "index.template.html").read_text(encoding="utf-8")
+    workload = root / "kernels" / "rmsnorm"
     page = Template(template).substitute(
         ci_url=CI_URL, updated=updated, milestone=active, title=escape(title),
         summary=escape(data["summary"]), next_step=escape(data["next"][0]),
         blocker=escape(data["blockers"][0]), roadmap="\n".join(roadmap),
         validation="\n".join(validation),
+        baseline=excerpt(workload / "candidate.cu", "  const int row =", "  const float inverse_rms"),
+        reduction=excerpt(workload / "variants/block.cu", "  for (int delta", "  return value;"),
     )
     return "\n".join(lines), page
 
