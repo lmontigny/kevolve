@@ -45,3 +45,20 @@ Both values must be finite and satisfy
 | 3 × 32 | 1e-6 | Small input sensitive to epsilon |
 | 5 × 257 | 1e-5 | Tail beyond one block of columns |
 | 4 × 4096 | 1e-5 | Wide rows and mixed signs |
+
+### Held-out cases
+
+After the public cases pass, the checker runs four held-out cases that this
+table does not list. Their rows (1 to 6), widths (one each in 2–63, 65–511,
+513–2047 and 2049–4096), epsilon, input scale and input data all come from a
+64-bit seed through a fixed generator in
+[rmsnorm.hpp](../../../src/kevolve/harness/rmsnorm.hpp). Tolerances are the
+same. The evaluator passes `./verify <seed>`, where the seed is a SHA-256 of
+the run's `--seed` and the candidate source, and records it as
+`feedback.held_out_seed`, so a failure can be reproduced. Without an argument
+the checker uses a fixed default seed. Held-out failures print `held-out`
+before the shape.
+
+They stop a candidate from passing by special-casing the five public shapes
+or their closed-form inputs. They are not secret from anyone who reads the
+harness source.

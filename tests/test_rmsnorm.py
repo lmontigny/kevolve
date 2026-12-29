@@ -67,7 +67,9 @@ class RmsnormTests(unittest.TestCase):
         self.assertIn("--cubin", compile_call.args[0])
         self.assertIn(str(HARNESS / "verify.cu"), build.args[0])
         self.assertNotIn("candidate.cu", build.args[0])
-        self.assertEqual(run.args[0], ["./verify"])
+        seed = data["attempts"][0]["evaluation"]["feedback"]["held_out_seed"]
+        self.assertEqual(run.args[0], ["./verify", seed])
+        self.assertTrue(seed.isdecimal())
         self.assertEqual(run.kwargs["cwd"], compile_call.kwargs["cwd"])
         self.assertFalse(run.kwargs["cwd"].exists())
         evaluation = data["attempts"][0]["evaluation"]
@@ -76,6 +78,25 @@ class RmsnormTests(unittest.TestCase):
         self.assertEqual(evaluation["feedback"]["benchmark"], "not_run")
         self.assertIsNone(evaluation["score"])
         self.assertEqual(data["final_population"], [])
+
+    def test_held_out_seed_is_stable_per_run_seed_and_candidate(self) -> None:
+        def seed(run_seed: int, source: str) -> str:
+            runner = Mock(
+                side_effect=[process(), process(), process(stdout="RMSNorm verified\n")]
+            )
+            evaluator = CudaEvaluator(
+                nvcc="nvcc", verify_rmsnorm=True, seed=run_seed, runner=runner
+            )
+            result = evaluator.evaluate(Candidate.from_source(source))
+            arguments = runner.call_args_list[2].args[0]
+            self.assertEqual(arguments, ["./verify", result.feedback["held_out_seed"]])
+            self.assertNotIn(arguments[1], source)
+            self.assertLess(int(arguments[1]), 2**64)
+            return arguments[1]
+
+        self.assertEqual(seed(0, "kernel"), seed(0, "kernel"))
+        self.assertNotEqual(seed(0, "kernel"), seed(1, "kernel"))
+        self.assertNotEqual(seed(0, "kernel"), seed(0, "kernel2"))
 
     def test_harness_failures(self) -> None:
         for failure in (
