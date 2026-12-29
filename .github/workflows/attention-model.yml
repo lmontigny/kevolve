@@ -26,7 +26,8 @@ jobs:
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build --parallel 2
-          ctest --test-dir build --output-on-failure --no-tests=error
+          # Run the regression separately to show actual and expected counts.
+          ctest --test-dir build -E v0_1_0_regression --output-on-failure --no-tests=error
           python3 scripts/run_reference.py --build-dir build --verify
       - name: Compare KV sharing in the H100 model
         shell: bash
@@ -47,8 +48,9 @@ jobs:
                 MQA) kv=1 ;;
               esac
               echo "Model: $topology, tokens=$tokens, heads=32/$kv"
-              timeout 60 build/gtsim_fa3 1 32 "$kv" "$tokens" "$tokens" | tee model.log
-              cycles=$(awk '/^Total cycles:/ {print $3}' model.log)
+              timeout 60 build/gtsim_fa3 1 32 "$kv" "$tokens" "$tokens" > model.log
+              grep -E '^(Generated DAG|Total cycles:)' model.log
+              cycles=$(awk '/^Total cycles: [0-9]+$/ {print $3}' model.log)
               [[ $cycles =~ ^[1-9][0-9]*$ && $cycles -lt 100000000 ]] || exit 1
               echo "| $tokens | 32 | $kv | $topology | $cycles |" >> "$GITHUB_STEP_SUMMARY"
             done

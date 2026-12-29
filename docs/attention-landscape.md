@@ -89,6 +89,19 @@ assigns a shared K/V matrix identity to each group of query heads. The
 number of unique K/V elements falls by factors of 4 and 32. This alone
 does not tell us how many loads reach memory or how long a kernel takes.
 
+The [2026-12-29 CPU run](https://github.com/lmontigny/kevolve/actions/runs/52498077494/job/162412682680)
+reproduced both upstream cycle counts and produced the following results.
+
+| Tokens | Graph nodes per topology | MHA model cycles | GQA model cycles | MQA model cycles |
+| ---: | ---: | ---: | ---: | ---: |
+| 128 | 15,872 | 7,664 | 7,353 | 7,353 |
+| 512 | 224,768 | 19,270 | 18,769 | 18,624 |
+
+At 128 tokens, GQA and MQA tied despite an eightfold difference in distinct
+KV elements. At 512 tokens the gap was 145 model cycles. Graph size stayed
+constant within each row. This makes KV storage alone a poor proxy for the
+work in this model.
+
 These are simulated cycles for a hand-written H100 graph. The
 [public release](https://github.com/SJTU-ReArch-Group/GTSim/blob/45a996c1585e60e98194057d94f7e664d41150ba/docs/release-scope.md)
 has no general CUDA frontend or Blackwell FA4 builder. It cannot verify
