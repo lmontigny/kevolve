@@ -37,6 +37,11 @@ run_checker() (
   LD_LIBRARY_PATH="$sim:$sim/shim" timeout 90 ./verify
 )
 
+echo "Simulated $VGPU_GPU / $arch ${flags[*]} block reduction"
+nvcc --std=c++17 -arch="$arch" "${flags[@]}" kernels/rmsnorm/variants/block.cu -o "$work/candidate.cubin"
+run_checker | tee "$work/block.log"
+grep -Fxq "RMSNorm verified" "$work/block.log"
+
 # cuModuleLoad detects the format from the bytes. Keep the checker's single
 # fixed filename even for the explicitly labelled PTX experiment.
 echo "Simulated $VGPU_GPU / $arch ${flags[*]} baseline"

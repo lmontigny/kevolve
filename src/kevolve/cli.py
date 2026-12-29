@@ -20,6 +20,11 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", required=True)
     optimize = subparsers.add_parser("optimize", help="optimize a kernel workload")
     optimize.add_argument("workload", type=Path)
+    optimize.add_argument(
+        "--variant",
+        help="start from variants/NAME.cu in the workload (default: candidate.cu)",
+        metavar="NAME",
+    )
     optimize.add_argument("--iterations", type=int, default=30)
     optimize.add_argument("--population", type=int, choices=range(1, 6), default=5)
     optimize.add_argument("--seed", type=int, default=0)
@@ -69,6 +74,10 @@ def optimize(args: argparse.Namespace) -> int:
     if args.verify_rmsnorm and (args.backend != "cuda" or workload.name != "rmsnorm"):
         raise ValueError("--verify-rmsnorm requires --backend cuda and an rmsnorm workload")
     candidate_path = workload / "candidate.cu"
+    if args.variant is not None:
+        if not args.variant.isidentifier():
+            raise ValueError("--variant must be a single identifier, e.g. block")
+        candidate_path = workload / "variants" / f"{args.variant}.cu"
     if not candidate_path.is_file():
         raise FileNotFoundError(f"missing initial candidate: {candidate_path}")
 

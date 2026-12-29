@@ -24,6 +24,46 @@ def process(
 
 
 class RmsnormTests(unittest.TestCase):
+    def test_cli_selects_device_source_without_changing_the_checker(self) -> None:
+        workload = ROOT / "kernels" / "rmsnorm"
+        for flags, source in [
+            ([], workload / "candidate.cu"),
+            (["--variant", "block"], workload / "variants" / "block.cu"),
+        ]:
+            runner = Mock(side_effect=[
+                process(), process(), process(stdout="RMSNorm verified\n")
+            ])
+            with (
+                self.subTest(source=source),
+                tempfile.TemporaryDirectory() as tmp,
+                patch("kevolve.evaluator.shutil.which", return_value="nvcc"),
+                patch("kevolve.evaluator.subprocess.run", runner),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                history = Path(tmp) / "history.json"
+                code = main([
+                    "optimize", str(workload), *flags, "--backend", "cuda",
+                    "--iterations", "0", "--verify-rmsnorm", "--history", str(history),
+                ])
+                self.assertEqual(code, 0)
+                attempt = json.loads(history.read_text())["attempts"][0]
+                self.assertEqual(attempt["candidate"]["source"], source.read_text())
+                self.assertIsNone(attempt["evaluation"]["score"])
+                self.assertIn(str(HARNESS / "verify.cu"), runner.call_args_list[1].args[0])
+
+    def test_variant_rejects_paths_and_never_falls_back_to_baseline(self) -> None:
+        workload = ROOT / "kernels" / "rmsnorm"
+        for variant, message in [
+            ("../candidate", "single identifier"),
+            ("/tmp/other", "single identifier"),
+            ("missing", "missing initial candidate"),
+        ]:
+            errors = io.StringIO()
+            with self.subTest(variant=variant), contextlib.redirect_stderr(errors):
+                with self.assertRaises(SystemExit):
+                    main(["optimize", str(workload), "--variant", variant])
+                self.assertIn(message, errors.getvalue())
+
     def evaluate(self, runner: Mock) -> EvaluationResult:
         evaluator = CudaEvaluator(nvcc="nvcc", verify_rmsnorm=True, runner=runner)
         return evaluator.evaluate(Candidate.from_source("kernel"))

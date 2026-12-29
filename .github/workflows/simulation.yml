@@ -14,6 +14,7 @@ on:
       - .github/workflows/simulation.yml
       - .github/scripts/install-cuda.sh
       - .github/scripts/simulate-rmsnorm.sh
+      - kernels/rmsnorm/variants/block.cu
       - kernels/rmsnorm/candidate.cu
       - src/kevolve/harness/**
       - tests/fixtures/rmsnorm_noop.cu

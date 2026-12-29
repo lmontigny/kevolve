@@ -9,7 +9,7 @@ CI compiles CUDA kernels and checks RMSNorm in simulation on Ada, B300 and Rubin
 
 ## Next
 
-- Run the RMSNorm checker on the RTX 4070 Super. Confirm that the baseline passes and a deliberately broken kernel fails.
+- Run the RMSNorm checker on the RTX 4070 Super. Confirm that both serial and block kernels pass and a deliberately broken kernel fails.
 - Add CUDA-event timing after the hardware correctness checks pass.
 
 ## Blockers and limits
@@ -27,6 +27,7 @@ CI compiles CUDA kernels and checks RMSNorm in simulation on Ada, B300 and Rubin
 - Automated project tracking, GitHub CI, CodeQL scans and Pages deployment (PR #4).
 - GPU-free CUDA compilation for sm_89 with PTX, cubins and compiler diagnostics in CI (PR #5).
 - Simulated RMSNorm baseline and no-op controls on Ada and B300 cubins and Rubin PTX (PR #6).
+- Parallel RMSNorm block reduction with warp shuffles and shared memory, selectable with --variant block.
 
 ## Validation
 
