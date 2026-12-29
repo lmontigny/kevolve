@@ -57,7 +57,7 @@ expect_rejection() {
   fi
 }
 
-expect_rejection rmsnorm_noop 2 '^1x1 index 0: expected .+, got nan$'
+expect_rejection rmsnorm_noop 2 '^public 1x1 index 0: expected .+, got nan$'
 expect_rejection rmsnorm_wrong_size 1 '^Unexpected size for RMSNorm argument 5$'
 expect_rejection rmsnorm_extra_arg 1 '^Expected exactly six RMSNorm arguments$'
 echo "Simulated baseline passed and all three controls were rejected. No hardware measurement."
