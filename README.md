@@ -65,11 +65,21 @@ If you already run Ollama with a local model, add `--ollama-model MODEL_NAME`
 to either generator command above. Each iteration sends the parent source,
 evaluation feedback and remaining choices to the
 [Ollama API](https://docs.ollama.com/api/generate) on `127.0.0.1:11434`.
-Only use a service and model you trust with those inputs. Kevolve never
-downloads a model. The [selector](src/kevolve/ollama.py) accepts a single
+Only use a service and model you trust with those inputs. The CLI uses an
+installed model. The [selector](src/kevolve/ollama.py) accepts a single
 integer choice in JSON. Only constants from the fixed search space can enter
 the template. Invalid replies and timeouts appear as `mutation_error` in
-history. This path has been tested with simulated model replies.
+history.
+
+The [paired H100 experiment](docs/paired-search.md) gives the seeded policy
+and Qwen2.5-Coder the same parallel starting kernel and four proposals per
+seed. Its optional Modal image downloads the pinned model and runs Ollama
+on the worker CPU. The second command uses one billable H100.
+
+```sh
+modal run -m scripts.modal_compare --prepare-only
+modal run --detach -m scripts.modal_compare
+```
 
 ### Developing on an Apple Silicon Mac
 

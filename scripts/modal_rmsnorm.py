@@ -28,8 +28,9 @@ def architecture(gpu: str, info: str) -> str:
     return "sm_" + capability.replace(".", "")
 
 
-image = modal.Image.from_registry(IMAGE, add_python="3.12")
-if modal.is_local():
+def with_sources(image: modal.Image) -> modal.Image:
+    if not modal.is_local():
+        return image
     root = Path(__file__).resolve().parents[1]
     for relative in (
         *(path.relative_to(root) for path in sorted((root / "src/kevolve").glob("*.py"))),
@@ -40,23 +41,32 @@ if modal.is_local():
         Path("tests/fixtures/rmsnorm_noop.cu"),
     ):
         image = image.add_local_file(root / relative, remote_path=f"/work/{relative}")
+    return image
 
 
-@app.function(image=image, gpu="T4", timeout=180, retries=0, max_containers=1)
-def experiment(gpu: str, iterations: int, seed: int, verify_only: bool) -> dict:
-    import os
-
+def gpu_environment(gpu: str) -> dict:
     info = subprocess.check_output([
         "nvidia-smi", "--query-gpu=name,compute_cap,driver_version,memory.total",
         "--format=csv,noheader",
     ], text=True).strip()
     print(info)
     arch = architecture(gpu, info)
-    result = {
+    return {
         "version": 1, "image": IMAGE, "gpu": info,
         "requested_gpu": gpu, "architecture": arch,
         "nvcc": subprocess.check_output(["nvcc", "--version"], text=True).strip(),
     }
+
+
+image = with_sources(modal.Image.from_registry(IMAGE, add_python="3.12"))
+
+
+@app.function(image=image, gpu="T4", timeout=180, retries=0, max_containers=1)
+def experiment(gpu: str, iterations: int, seed: int, verify_only: bool) -> dict:
+    import os
+
+    result = gpu_environment(gpu)
+    arch = result["architecture"]
     with tempfile.TemporaryDirectory() as tmp:
         control = Path(tmp) / "rmsnorm"
         control.mkdir()
