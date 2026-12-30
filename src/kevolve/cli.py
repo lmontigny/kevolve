@@ -13,8 +13,9 @@ from kevolve.evaluator import CudaEvaluator, MockEvaluator
 from kevolve.history import JsonHistoryStore
 from kevolve.models import Candidate, EvaluationStatus
 from kevolve.mutation import DeterministicMutationGenerator, MutationGenerator
-from kevolve.ollama import OllamaSelector
+from kevolve.ollama import OllamaEditor, OllamaSelector
 from kevolve.rmsnorm import RmsnormGenerator, TUNINGS
+from kevolve.rmsnorm_edit import RmsnormEditGenerator
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -31,12 +32,12 @@ def build_parser() -> argparse.ArgumentParser:
     optimize.add_argument("--population", type=int, choices=range(1, 6), default=5)
     optimize.add_argument("--seed", type=int, default=0)
     optimize.add_argument(
-        "--generator", choices=("smoke", "rmsnorm"), default="smoke",
-        help="use smoke for mock tests or rmsnorm for CUDA block mutations",
+        "--generator", choices=("smoke", "rmsnorm", "rmsnorm-edit"), default="smoke",
+        help="smoke tests, RMSNorm tuning, or bounded model-written RMSNorm additions",
     )
     optimize.add_argument(
         "--ollama-model",
-        help="ask Ollama on 127.0.0.1:11434 to choose RMSNorm mutations",
+        help="use Ollama on 127.0.0.1:11434 for RMSNorm tuning or source edits",
     )
     optimize.add_argument(
         "--backend",
@@ -81,12 +82,14 @@ def optimize(args: argparse.Namespace) -> int:
     if args.iterations < 0:
         raise ValueError("--iterations must not be negative")
     if args.ollama_model is not None:
-        if args.generator != "rmsnorm" or not args.ollama_model.strip():
-            raise ValueError("--ollama-model requires a model name and --generator rmsnorm")
+        if args.generator == "smoke" or not args.ollama_model.strip():
+            raise ValueError("--ollama-model requires a model name and an RMSNorm generator")
+    if args.generator == "rmsnorm-edit" and (not args.ollama_model or args.variant):
+        raise ValueError("rmsnorm-edit requires --ollama-model and uses its own fixed block start")
     if args.backend == "cuda" and args.iterations and args.generator == "smoke":
         raise ValueError(
             "CUDA compile-only and verification runs require --iterations 0 "
-            "or --generator rmsnorm"
+            "or an RMSNorm generator"
         )
     workload = args.workload.resolve()
     if args.benchmark_rmsnorm and (args.backend != "cuda" or workload.name != "rmsnorm"):
@@ -94,6 +97,8 @@ def optimize(args: argparse.Namespace) -> int:
     if args.verify_rmsnorm and (args.backend != "cuda" or workload.name != "rmsnorm"):
         raise ValueError("--verify-rmsnorm requires --backend cuda and an rmsnorm workload")
     candidate_path = workload / "candidate.cu"
+    if args.generator == "rmsnorm-edit":
+        candidate_path = workload / "variants/block.cu"
     if args.variant is not None:
         if not args.variant.isidentifier():
             raise ValueError("--variant must be a single identifier, e.g. block")
@@ -106,17 +111,21 @@ def optimize(args: argparse.Namespace) -> int:
     initial = Candidate.from_source(candidate_path.read_text(encoding="utf-8"))
     generator: MutationGenerator
     gate = None
-    if args.generator == "rmsnorm":
+    if args.generator in ("rmsnorm", "rmsnorm-edit"):
         if workload.name != "rmsnorm" or args.variant not in (None, "block"):
-            raise ValueError("--generator rmsnorm requires the serial or block RMSNorm kernel")
-        template = (workload / "variants" / "block.cu").read_text(encoding="utf-8")
-        limit = len(TUNINGS) - int(initial.source == template)
-        if args.iterations > limit:
-            raise ValueError(f"at most {limit} RMSNorm mutations available from this seed")
-        generator = RmsnormGenerator(
-            template, seed=args.seed,
-            selector=OllamaSelector(args.ollama_model) if args.ollama_model else None,
-        )
+            raise ValueError("the RMSNorm generators require the rmsnorm workload and a known variant")
+        if args.generator == "rmsnorm-edit":
+            generator = RmsnormEditGenerator(initial.source, OllamaEditor(args.ollama_model))
+            initial = Candidate.from_source(generator.baseline)
+        else:
+            template = (workload / "variants" / "block.cu").read_text(encoding="utf-8")
+            limit = len(TUNINGS) - int(initial.source == template)
+            if args.iterations > limit:
+                raise ValueError(f"at most {limit} RMSNorm mutations available from this seed")
+            generator = RmsnormGenerator(
+                template, seed=args.seed,
+                selector=OllamaSelector(args.ollama_model) if args.ollama_model else None,
+            )
         if args.backend == "cuda" and not args.benchmark_rmsnorm:
             gate = EvaluationStatus.VERIFIED if args.verify_rmsnorm else EvaluationStatus.COMPILED
     else:
@@ -151,11 +160,13 @@ def optimize(args: argparse.Namespace) -> int:
     )
     print(f"history: {history_path}")
     print(f"attempts: {len(outcome.history.attempts)}")
-    if isinstance(generator, RmsnormGenerator):
+    if isinstance(generator, (RmsnormGenerator, RmsnormEditGenerator)):
         for record in outcome.history.attempts:
             identity = str(record.candidate["candidate_id"]) if record.candidate else "-"
-            tuning = generator.tuning_for(identity)
-            details = tuning.label() if tuning else record.error or "baseline"
+            tuning = generator.tuning_for(identity) if isinstance(generator, RmsnormGenerator) else None
+            details = tuning.label() if tuning else record.error or (
+                "source edit" if record.iteration else "baseline"
+            )
             if args.benchmark_rmsnorm and record.evaluation and record.status == "success":
                 details += f"  median={record.evaluation['score']:.6f} ms"
             print(f"{record.iteration:2}  {identity}  {record.status}  {details}")

@@ -68,11 +68,18 @@ Status: complete (2026-12-25)
 - [Paired H100 experiment](docs/paired-search.md) completed on 2026-12-30.
   Qwen2.5-Coder and seeded search selected identical winners across four
   seeds at four proposals each. No model advantage was established.
-- Next, test bounded edits to a single CUDA device-code region (#16).
-  Keep the fixed harness independent of proposed edits.
-- The optional selector receives the measured parent median when available.
-  Test broader transformations while preserving the separation between
-  candidate source and the trusted harness.
+- [Bounded CUDA source edit](docs/rmsnorm-source-edits.md) verified on H100
+  on 2026-12-30. Qwen wrote a balanced sum of four partial results. The
+  fixed checker accepted the edit. The original kernel remained faster
+  in both measurements, with overlapping sample ranges.
+
+## Future Python kernel frontends
+
+The [Triton and Helion plan](docs/python-kernel-dsls.md) starts with
+RMSNorm correctness parity in Triton, then compares a fixed Helion lowering
+under the same measurement budget. Track this separately in
+[#23](https://github.com/lmontigny/kevolve/issues/23). CUDA remains the
+reference for the current milestone.
 
 ## Milestone 4 — Compiler feedback
 

@@ -67,8 +67,8 @@ evaluation feedback and remaining choices to the
 [Ollama API](https://docs.ollama.com/api/generate) on `127.0.0.1:11434`.
 Only use a service and model you trust with those inputs. The CLI uses an
 installed model. The [selector](src/kevolve/ollama.py) accepts a single
-integer choice in JSON. Only constants from the fixed search space can enter
-the template. Invalid replies and timeouts appear as `mutation_error` in
+integer choice in JSON for `--generator rmsnorm`. Only constants from the
+fixed search space can enter that template. Invalid replies and timeouts appear as `mutation_error` in
 history.
 
 The [paired H100 experiment](docs/paired-search.md) gives the seeded policy
@@ -80,6 +80,25 @@ on the worker CPU. The second command uses one billable H100.
 modal run -m scripts.modal_compare --prepare-only
 modal run --detach -m scripts.modal_compare
 ```
+
+### Model-written CUDA expressions
+
+The [source-edit experiment](docs/rmsnorm-source-edits.md) starts from
+the four-accumulator XOR kernel. The model writes a per-thread sum. Kevolve
+validates its addition tree and reconstructs just that statement. The
+first H100 edit passed verification and showed no speedup.
+
+With Ollama running locally, preview a proposal with mock scoring on the Mac.
+The history records rejected and duplicate replies. A rejected proposal
+makes the CLI exit nonzero, even if the baseline passed.
+
+```sh
+kevolve optimize kernels/rmsnorm --generator rmsnorm-edit \
+  --ollama-model qwen2.5-coder:1.5b --backend mock --iterations 1
+```
+
+For future Python kernels, see the [Triton and Helion plan](docs/python-kernel-dsls.md).
+Both frontends are proposals.
 
 ### Developing on an Apple Silicon Mac
 

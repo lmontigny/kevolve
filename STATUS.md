@@ -5,17 +5,18 @@
 
 Updated 2026-12-30
 
-## Milestone 3 — LLM-guided evolution
+## Milestone 4 — Compiler feedback
 
-Qwen2.5-Coder and seeded search picked the same RMSNorm kernel in each of four paired H100 trials. Neither policy showed a consistent advantage over the parallel baseline.
+Qwen wrote a new CUDA reduction expression for RMSNorm. It passed verification on H100. Both measurements showed slightly higher latency than the original, with overlapping sample ranges.
 
 ## Next
 
-- Let a local model propose edits to a single RMSNorm device-code region while keeping the harness fixed (#16).
+- Capture PTX and compiler diagnostics per candidate to compare instruction order, registers and spills (#18).
 - Repeat the hardware sweep on the RTX 4070 Super and check whether the ranking changes.
 
 ## Blockers and limits
 
+- The source-edit experiment changes a single sum of four accumulators. It does not establish a speedup or a change in machine instructions.
 - The paired H100 trial covered four seeds and one FP32 shape. The model chose among 32 configurations and could not rewrite the algorithm.
 - The H100 and B200 comparison covers one shape, reused buffers and three parallel configurations per GPU.
 - Shuffle down and XOR traded first place across runs. Neither consistently won.
@@ -38,6 +39,7 @@ Qwen2.5-Coder and seeded search picked the same RMSNorm kernel in each of four p
 - Measured the serial baseline and all 32 variants on a Tesla T4. The no-op failed without a score. The top five verified candidates entered the population.
 - Verified and timed the same serial baseline and three parallel variants on H100 and B200 using CUDA 12.8.1. Both GPUs rejected the no-op.
 - Compared Qwen2.5-Coder 1.5B with seeded selection on H100. All 40 search evaluations and 16 fresh confirmations passed the fixed checker.
+- Verified one model-written addition tree on H100. Recorded two duplicate proposals and repeated both kernels in reverse order.
 
 ## Validation
 
@@ -45,6 +47,7 @@ Qwen2.5-Coder and seeded search picked the same RMSNorm kernel in each of four p
 - **CUDA mutations** — 32 configurations
 - **Ollama selector** — 16/16 choices on CPU
 - **Paired H100 search** — 4/4 identical winners
+- **H100 source edits** — 1 verified, 2 duplicates
 - **CUDA compiler** — nvcc in Linux CI
 - **CPU reference** — Tested
 - **Simulated cubins** — 32/32 on Ada and B300
@@ -62,8 +65,8 @@ Qwen2.5-Coder and seeded search picked the same RMSNorm kernel in each of four p
 
 1. Local search foundation — Complete
 2. CUDA evaluator and fixed harness — Complete
-3. LLM-guided evolution — In progress
-4. Compiler feedback — Queued
+3. LLM-guided evolution — Complete
+4. Compiler feedback — In progress
 5. Reproducible benchmarks and documentation — Queued
 
 [Detailed implementation plan](PLAN.md)
