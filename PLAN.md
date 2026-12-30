@@ -74,6 +74,14 @@ Status: complete (2026-12-25)
   Test broader transformations while preserving the separation between
   candidate source and the trusted harness.
 
+## Future Python kernel frontends
+
+The [Triton and Helion plan](docs/python-kernel-dsls.md) starts with
+RMSNorm correctness parity in Triton, then compares a fixed Helion lowering
+under the same measurement budget. Track this separately in
+[#23](https://github.com/lmontigny/kevolve/issues/23). CUDA remains the
+reference for the current milestone.
+
 ## Milestone 4 — Compiler feedback
 
 - Capture PTX and structured `ptxas` data: registers, static/dynamic shared
