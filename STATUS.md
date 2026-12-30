@@ -3,7 +3,7 @@
 
 [Live tracker and review queue](https://github.com/lmontigny/kevolve/issues/15)
 
-Updated 2026-12-29
+Updated 2026-12-30
 
 ## Milestone 3 — LLM-guided evolution
 
@@ -30,7 +30,9 @@ The same eight-warp RMSNorm kernel measured 10.163 µs on H100 and 6.960 µs on 
 - GPU-free CUDA compilation for sm_89 with PTX, cubins and compiler diagnostics in CI (PR #5).
 - Simulated RMSNorm baseline and no-op controls on Ada and B300 cubins and Rubin PTX (PR #6).
 - Parallel RMSNorm block reduction with warp shuffles and shared memory, selectable with --variant block.
+- GPU-free evaluation survey: simulators give correctness only, so timing needs hardware (PR #7).
 - Four seeded held-out RMSNorm cases in addition to the five public shapes (PR #11).
+- Version 2 histories record host, nvcc, GPU, driver and checker digests (PR #12).
 - Seeded RMSNorm mutations across 32 settings, optional Ollama selection and unscored CUDA screening with failure history.
 - Measured the serial baseline and all 32 variants on a Tesla T4. The no-op failed without a score. The top five verified candidates entered the population.
 - Verified and timed the same serial baseline and three parallel variants on H100 and B200 using CUDA 12.8.1. Both GPUs rejected the no-op.
@@ -49,6 +51,7 @@ The same eight-warp RMSNorm kernel measured 10.163 µs on H100 and 6.960 µs on 
 - **B200 · sm_100** — 3/3 + baseline
 - **CUDA events** — 11 batches of 10
 - **RTX 4070 Super** — Pending
+- **Run environment** — Recorded (history v2)
 
 [Latest CI on main](https://github.com/lmontigny/kevolve/actions/workflows/ci.yml?query=branch%3Amain) · [GPU smoke check](kernels/rmsnorm/harness/README.md)
 
