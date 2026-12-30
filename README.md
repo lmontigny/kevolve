@@ -45,6 +45,13 @@ kevolve optimize kernels/rmsnorm --generator rmsnorm --iterations 32 \
   --backend cuda --architecture sm_89 --history .kevolve/screen.json
 ```
 
+Every CUDA compilation records `ptxas` resource usage per kernel in
+`feedback.resources`: registers, shared memory, stack frame, spill stores and
+loads, and barriers. Fields an older `nvcc` does not report stay `null`.
+Model prompts receive a one-line summary of these values only. Add
+`--artifacts DIR` to also save the compiler log and PTX for each candidate,
+named by candidate ID and architecture.
+
 On the target GPU, add `--verify-rmsnorm` to require the fixed checker to
 pass before using a child as the next parent. Without it, the only gate is
 compilation. Failed mutations consume an attempt and leave the previous
