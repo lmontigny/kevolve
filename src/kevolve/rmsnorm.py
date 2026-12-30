@@ -68,13 +68,20 @@ class RmsnormGenerator:
     def tuning_for(self, candidate_id: str) -> Tuning | None:
         return self._tried.get(candidate_id)
 
+    def source_for(self, tuning: Tuning) -> str:
+        if tuning not in TUNINGS:
+            raise ValueError("unsupported RMSNorm tuning")
+        return self.template.replace(DEFAULT.constants(), tuning.constants())
+
     def generate(
         self, parent: Candidate, *, iteration: int, feedback: Mapping[str, JsonValue],
     ) -> str:
         if iteration == 1:
             self._tried.clear()
-            if parent.source == self.template:
-                self._tried[parent.candidate_id] = DEFAULT
+            for tuning in TUNINGS:
+                if parent.source == self.source_for(tuning):
+                    self._tried[parent.candidate_id] = tuning
+                    break
         current = self.tuning_for(parent.candidate_id) or DEFAULT
 
         def priority(tuning: Tuning) -> tuple[int, bytes]:
@@ -109,6 +116,6 @@ class RmsnormGenerator:
             if type(index) is not int or not 0 <= index < len(choices):
                 raise ValueError("model returned an invalid choice")
         selected = choices[index]
-        source = self.template.replace(DEFAULT.constants(), selected.constants())
+        source = self.source_for(selected)
         self._tried[Candidate.from_source(source).candidate_id] = selected
         return source

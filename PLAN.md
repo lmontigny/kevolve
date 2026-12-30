@@ -65,7 +65,11 @@ Status: complete (2026-12-25)
   selector. It supplies parent source, remaining choices and evaluation feedback.
   A model can select only an index into the allowed configurations. Errors
   consume a recorded attempt and the next iteration keeps a passing parent.
-- Test a live model and compare it with seeded selection under equal budgets.
+- [Paired H100 experiment](docs/paired-search.md) completed on 2026-12-30.
+  Qwen2.5-Coder and seeded search selected identical winners across four
+  seeds at four proposals each. No model advantage was established.
+- Next, test bounded edits to a single CUDA device-code region (#16).
+  Keep the fixed harness independent of proposed edits.
 - The optional selector receives the measured parent median when available.
   Test broader transformations while preserving the separation between
   candidate source and the trusted harness.

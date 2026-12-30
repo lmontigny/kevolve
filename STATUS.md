@@ -7,15 +7,16 @@ Updated 2026-12-30
 
 ## Milestone 3 — LLM-guided evolution
 
-The same eight-warp RMSNorm kernel measured 10.163 µs on H100 and 6.960 µs on B200 at 1,024 × 4,096 FP32. Each result is the median of 11 CUDA-event samples.
+Qwen2.5-Coder and seeded search picked the same RMSNorm kernel in each of four paired H100 trials. Neither policy showed a consistent advantage over the parallel baseline.
 
 ## Next
 
-- Compare local model selection with seeded search under equal hardware evaluation budgets.
+- Let a local model propose edits to a single RMSNorm device-code region while keeping the harness fixed (#16).
 - Repeat the hardware sweep on the RTX 4070 Super and check whether the ranking changes.
 
 ## Blockers and limits
 
+- The paired H100 trial covered four seeds and one FP32 shape. The model chose among 32 configurations and could not rewrite the algorithm.
 - The H100 and B200 comparison covers one shape, reused buffers and three parallel configurations per GPU.
 - Shuffle down and XOR traded first place across runs. Neither consistently won.
 - Rubin cubins trigger invalid reads in PantheonSim 0.2.3. Only the PTX path passed on that profile.
@@ -36,12 +37,14 @@ The same eight-warp RMSNorm kernel measured 10.163 µs on H100 and 6.960 µs on 
 - Seeded RMSNorm mutations across 32 settings, optional Ollama selection and unscored CUDA screening with failure history.
 - Measured the serial baseline and all 32 variants on a Tesla T4. The no-op failed without a score. The top five verified candidates entered the population.
 - Verified and timed the same serial baseline and three parallel variants on H100 and B200 using CUDA 12.8.1. Both GPUs rejected the no-op.
+- Compared Qwen2.5-Coder 1.5B with seeded selection on H100. All 40 search evaluations and 16 fresh confirmations passed the fixed checker.
 
 ## Validation
 
 - **Mock search** — Tested
 - **CUDA mutations** — 32 configurations
-- **Ollama selector** — Test doubles only
+- **Ollama selector** — 16/16 choices on CPU
+- **Paired H100 search** — 4/4 identical winners
 - **CUDA compiler** — nvcc in Linux CI
 - **CPU reference** — Tested
 - **Simulated cubins** — 32/32 on Ada and B300
