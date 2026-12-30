@@ -1,0 +1,9 @@
+{
+ "source": "ptxas --gpu-name=sm_89 --verbose in CI (.github/scripts/compile-cuda.sh)",
+ "nvcc": "Cuda compilation tools, release 13.0, V13.0.88",
+ "outputs": {
+  "rmsnorm": "ptxas info    : 0 bytes gmem\nptxas info    : Compiling entry function 'rmsnorm_candidate' for 'sm_89'\nptxas info    : Function properties for rmsnorm_candidate\n    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads\nptxas info    : Used 39 registers, used 0 barriers, 388 bytes cmem[0]\nptxas info    : Compile time = 18.513 ms\n",
+  "rmsnorm-block": "ptxas info    : 0 bytes gmem\nptxas info    : Compiling entry function 'rmsnorm_candidate' for 'sm_89'\nptxas info    : Function properties for rmsnorm_candidate\n    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads\nptxas info    : Used 39 registers, used 1 barriers, 36 bytes smem, 388 bytes cmem[0]\nptxas info    : Compile time = 19.391 ms\n",
+  "attention": "ptxas info    : 0 bytes gmem\nptxas info    : Compiling entry function 'attention_candidate' for 'sm_89'\nptxas info    : Function properties for attention_candidate\n    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads\nptxas info    : Used 40 registers, used 0 barriers, 413 bytes cmem[0]\nptxas info    : Compile time = 70.157 ms\n"
+ }
+}
