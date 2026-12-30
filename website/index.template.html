@@ -88,7 +88,7 @@
           <span class="kicker">The loop</span>
           <h2>How a candidate moves through kevolve</h2>
           <p>
-            A seeded search or an optional local Ollama model selects kernel settings.
+            A local model can select kernel settings or write a bounded CUDA expression.
             Kevolve owns the reference, inputs, launch and acceptance rules.
           </p>
         </div>
@@ -97,7 +97,7 @@
           <article role="listitem">
             <span class="step">01</span>
             <h3>Mutate</h3>
-            <p>Choose an untried configuration and generate CUDA from a fixed template.</p>
+            <p>Choose a configuration or validate and rebuild a proposed sum of four partial results.</p>
           </article>
           <article role="listitem">
             <span class="step">02</span>
@@ -164,6 +164,7 @@
         <div class="acceptance">
           <div>
             <span class="kicker">Hardware experiments · RMSNorm</span>
+            <h3><a href="https://github.com/lmontigny/kevolve/blob/main/docs/rmsnorm-source-edits.md">See the model-written CUDA edit →</a></h3>
             <h3><a href="https://github.com/lmontigny/kevolve/blob/main/docs/modal-h100-b200.md">Compare H100 and B200 →</a></h3>
             <a class="text-link" href="https://github.com/lmontigny/kevolve/blob/main/docs/modal-t4.md">See all 32 T4 timings →</a>
           </div>
@@ -180,8 +181,8 @@
         <div class="section-heading">
           <span class="kicker">Project plan</span>
           <h2>One trustworthy layer at a time</h2>
-          <p>Hardware ranking works on T4, H100 and B200.
-            <a class="text-link" href="https://github.com/lmontigny/kevolve/blob/main/docs/paired-search.md">Compare Qwen and seeded search on H100 →</a>
+          <p><a href="https://github.com/lmontigny/kevolve/blob/main/docs/paired-search.md">Compare Qwen and seeded search on H100</a>.
+            <a class="text-link" href="https://github.com/lmontigny/kevolve/blob/main/docs/python-kernel-dsls.md">Future work · Triton and Helion →</a>
           </p>
         </div>
 

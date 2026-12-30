@@ -114,6 +114,8 @@ class WebsiteTests(unittest.TestCase):
         self.assertIn("docs/modal-t4.md", page)
         self.assertIn("docs/modal-h100-b200.md", page)
         self.assertIn("docs/paired-search.md", page)
+        self.assertIn("docs/rmsnorm-source-edits.md", page)
+        self.assertIn("docs/python-kernel-dsls.md", page)
         self.assertIn("--gpu B200 --iterations 3", normalized)
         self.assertIn("modal run scripts/modal_rmsnorm.py", normalized)
         self.assertNotIn("Measure · planned", normalized)
