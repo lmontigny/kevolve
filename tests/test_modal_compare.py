@@ -72,6 +72,8 @@ class ModalCompareTests(unittest.TestCase):
             self.runner["main"]()
         self.assertIn("model confirmed median 2500.000 us", log.getvalue())
         self.assertIn("seeded confirmed median 2500.000 us", log.getvalue())
+        # Median of the per-seed ratios (2/2 and 2/3), not a ratio of medians.
+        self.assertIn("median baseline/winner 0.833x", log.getvalue())
 
     def test_three_way_report_summarizes_each_policy(self):
         trial = {"best_id": "test", "best_ms": 1, "baseline_repeat_ms": 2,

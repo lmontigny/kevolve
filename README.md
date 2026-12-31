@@ -88,6 +88,25 @@ modal run -m scripts.modal_compare --prepare-only
 modal run --detach -m scripts.modal_compare
 ```
 
+### Does compiler feedback help?
+
+The [three-way experiment](docs/feedback-search.md) compares seeded search,
+Qwen with timing alone and Qwen with timing plus compiler resource usage.
+All start from the same parallel RMSNorm kernel. The second search space
+uses [vectorized CUDA](kernels/rmsnorm/variants/vector.cu) with tunable
+input reuse. Both spaces use the same fixed checker and CUDA-event protocol.
+
+Try all 32 vector configurations locally with synthetic scores.
+
+```sh
+kevolve optimize kernels/rmsnorm --generator rmsnorm --variant vector --iterations 31
+```
+
+The CLI starts from the default vector kernel and generates the other 31.
+Add `--backend cuda --architecture sm_90 --benchmark-rmsnorm` on H100 to
+verify and time them. The comparison runner uses the original block kernel
+as its common starting point for both search spaces.
+
 ### Model-written CUDA expressions
 
 The [source-edit experiment](docs/rmsnorm-source-edits.md) starts from

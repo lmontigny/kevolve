@@ -119,6 +119,11 @@ def main(prepare_only: bool = False, resume: str = "", three_way: bool = False,
     comparison = result["comparison"]
     if not comparison["complete"]:
         raise RuntimeError(f"Incomplete comparison. Inspect {path}")
+    print_summary(comparison)
+
+
+def print_summary(comparison: dict) -> None:
+    """Compare each fresh winner timing with its own baseline measurement."""
     groups = comparison["groups"] if "groups" in comparison else comparison["pairs"]
     for group in groups:
         for policy, trial in group["trials"].items():
@@ -127,9 +132,9 @@ def main(prepare_only: bool = False, resume: str = "", three_way: bool = False,
                   f"repeat {trial['winner_repeat_ms'] * 1000:.3f} us",
                   f"baseline repeat {trial['baseline_repeat_ms'] * 1000:.3f} us")
     for policy in groups[0]["trials"]:
-        times = [
-            group["trials"][policy]["winner_repeat_ms"] * 1000
-            for group in groups
-        ]
+        trials = [group["trials"][policy] for group in groups]
+        times = [trial["winner_repeat_ms"] * 1000 for trial in trials]
+        ratios = [trial["baseline_repeat_ms"] / trial["winner_repeat_ms"] for trial in trials]
         print(f"{policy} confirmed median {median(times):.3f} us "
-              f"(range {min(times):.3f} to {max(times):.3f} us)")
+              f"(range {min(times):.3f} to {max(times):.3f} us), "
+              f"median baseline/winner {median(ratios):.3f}x")
