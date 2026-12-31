@@ -56,13 +56,29 @@ jq -e '
   ([.attempts[].candidate.candidate_id] | unique | length) == 33 and
   all(.attempts[]; .status == "compiled" and .evaluation.score == null)
 ' "$out/compile.json"
-for index in {1..32}; do
-  source="$out/mutation-$index.cu"
-  jq -j --argjson i "$index" '.attempts[$i].candidate.source' "$out/compile.json" > "$source"
-  echo "Simulated $VGPU_GPU / $arch ${flags[*]} mutation $index"
+simulate_candidate() {
+  local history=$1 index=$2 label=$3
+  local source="$out/$label.cu"
+  jq -j --argjson i "$index" '.attempts[$i].candidate.source' "$history" > "$source"
+  echo "Simulated $VGPU_GPU / $arch ${flags[*]} $label"
   nvcc --std=c++17 -arch="$arch" "${flags[@]}" "$source" -o "$work/candidate.cubin"
-  run_checker 2>&1 | tee "$out/simulation-$index.log"
-  grep -Fxq "RMSNorm verified" "$out/simulation-$index.log"
+  run_checker 2>&1 | tee "$out/$label.log"
+  grep -Fxq "RMSNorm verified" "$out/$label.log"
+}
+for index in {1..32}; do
+  simulate_candidate "$out/compile.json" "$index" "mutation-$index"
+done
+
+# The vector template itself counts as one of its 32 configurations.
+PYTHONPATH=src python3 -m kevolve optimize kernels/rmsnorm --generator rmsnorm \
+  --variant vector --backend cuda --architecture "$arch" --iterations 31 --history "$out/vector.json"
+jq -e '
+  .final_population == [] and (.attempts | length) == 32 and
+  ([.attempts[].candidate.candidate_id] | unique | length) == 32 and
+  all(.attempts[]; .status == "compiled" and .evaluation.score == null)
+' "$out/vector.json"
+for index in {0..31}; do
+  simulate_candidate "$out/vector.json" "$index" "vector-$index"
 done
 
 # cuModuleLoad detects the format from the bytes. Keep the checker's single

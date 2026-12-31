@@ -1,4 +1,4 @@
-"""Bounded CUDA mutations for the RMSNorm block kernel."""
+"""Bounded CUDA mutations for the RMSNorm block and vector kernels."""
 
 from __future__ import annotations
 
@@ -64,13 +64,15 @@ class RmsnormGenerator:
         self, template: str, *, seed: int = 0,
         selector: Callable[[str, int], int] | None = None,
         include_compiler: bool = True,
+        vectorized: bool = False,
     ) -> None:
         if template.count(DEFAULT.constants()) != 1:
-            raise ValueError("expected one RMSNorm tuning block in variants/block.cu")
+            raise ValueError("expected one RMSNorm tuning block in the template")
         self.template = template
         self.seed = seed
         self.selector = selector
         self.include_compiler = include_compiler
+        self.vectorized = vectorized
         self._tried: dict[str, Tuning] = {}
 
     def tuning_for(self, candidate_id: str) -> Tuning | None:
@@ -104,10 +106,16 @@ class RmsnormGenerator:
         if self.selector is not None:
             previous = self.tuning_for(str(feedback.get("last_failed_id")))
             diagnostics = feedback.get("last_diagnostics")
+            tuning_hint = (
+                "Choose a float4 kernel. Each accumulator caches one vector per "
+                "active thread for reuse. Excess vectors are read twice. "
+                "Balance memory traffic, register use and active warps. "
+                if self.vectorized else
+                "Balance parallelism, independent FP32 accumulators and shuffle cost. "
+            )
             prompt = (
                 "Choose an untested RMSNorm configuration for a fixed 256-thread "
-                "CUDA block. Balance parallelism, independent FP32 accumulators "
-                "and shuffle cost. Butterfly uses XOR instead of down shuffles. "
+                "CUDA block. " + tuning_hint + "Butterfly uses XOR instead of down shuffles. "
                 "Minimize median_ms when hardware timing is available. Return only JSON with the "
                 "zero-based integer choice.\n"
                 + json.dumps({

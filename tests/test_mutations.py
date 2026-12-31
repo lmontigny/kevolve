@@ -58,6 +58,16 @@ class MutationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             RmsnormGenerator("unexpected template")
 
+    def test_vector_search_exhausts_only_reviewed_variants(self):
+        code, history = self.run_cli("--variant", "vector", "--iterations", "31")
+        self.assertEqual(code, 0)
+        template = (WORKLOAD / "variants/vector.cu").read_text()
+        self.assertEqual(
+            {item["candidate"]["source"] for item in history["attempts"]},
+            {template.replace(DEFAULT.constants(), tuning.constants()) for tuning in TUNINGS},
+        )
+        self.assertTrue(all(a["evaluation"]["is_mock"] for a in history["attempts"]))
+
     def test_cuda_compilation_advances_without_creating_scores(self):
         success = subprocess.CompletedProcess([], 0, "", "")
         with (

@@ -87,6 +87,6 @@ class ModalCompareTests(unittest.TestCase):
         with (contextlib.redirect_stdout(io.StringIO()) as log,
               patch.object(Path, "mkdir"), patch.object(Path, "write_text")):
             self.runner["main"](three_way=True)
-        self.worker.spawn.assert_called_once_with(True)
+        self.worker.spawn.assert_called_once_with(True, False)
         for policy in policies:
             self.assertIn(f"{policy} confirmed median 3000.000 us", log.getvalue())

@@ -29,7 +29,7 @@ class ComparisonTests(unittest.TestCase):
         self.assertEqual(len(proposals), 31)
 
     def simulate(self, selector, *, control_passes=False, mock=False, fail_repeat=False,
-                 three_way=False, resources=True):
+                 three_way=False, resources=True, vectorized=False):
         calls = 0
 
         def evaluate(candidate):
@@ -55,7 +55,8 @@ class ComparisonTests(unittest.TestCase):
         ) as factory:
             factory.return_value.environment.return_value = {}
             factory.return_value.evaluate.side_effect = evaluate
-            report = compare(ROOT, Path(tmp), "sm_75", "test", selector, three_way=three_way)
+            report = compare(ROOT, Path(tmp), "sm_75", "test", selector,
+                             three_way=three_way, vectorized=vectorized)
         return report, calls
 
     def test_equal_budgets_fresh_confirmations_and_reversed_order(self):
@@ -137,3 +138,18 @@ class ComparisonTests(unittest.TestCase):
         trial = report["groups"][0]["trials"]["compiler"]
         self.assertEqual(trial["failures"], PROPOSALS)
         self.assertNotIn("best_id", trial)
+
+    def test_vector_search_keeps_the_original_scalar_baseline(self):
+        report, _ = self.simulate(Mock(return_value=0), three_way=True, vectorized=True)
+        self.assertTrue(report["complete"])
+        self.assertEqual(report["initial_id"], "3579dad74c53b3ed")
+        self.assertEqual(report["proposal_template"], "vector")
+        for group in report["groups"]:
+            for policy, trial in group["trials"].items():
+                history = trial["history"]
+                if policy != "seeded":
+                    self.assertIn("caches one vector", history["prompts"][0])
+                baseline, *proposals = history["attempts"]
+                self.assertEqual(baseline["candidate"]["candidate_id"], report["initial_id"])
+                for attempt in proposals:
+                    self.assertIn("float4 cached", attempt["candidate"]["source"])

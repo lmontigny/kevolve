@@ -21,12 +21,14 @@ FEEDBACK_ORDERS = tuple(permutations(("seeded", "timing", "compiler")))
 
 def compare(
     root: Path, output: Path, architecture: str, model: str,
-    selector: Callable[[str, int], int], *, three_way: bool = False,
+    selector: Callable[[str, int], int], *, three_way: bool = False, vectorized: bool = False,
 ) -> dict:
     """Keep the original paired protocol or run all six three-policy orders."""
     workload = root / "kernels/rmsnorm"
     template = (workload / "variants/block.cu").read_text(encoding="utf-8")
     initial = Candidate.from_source(RmsnormGenerator(template).source_for(START))
+    if vectorized:
+        template = (workload / "variants/vector.cu").read_text(encoding="utf-8")
     noop = Candidate.from_source((root / "tests/fixtures/rmsnorm_noop.cu").read_text())
     orders = FEEDBACK_ORDERS if three_way else tuple(
         ("seeded", "model") if i % 2 == 0 else ("model", "seeded")
@@ -37,6 +39,7 @@ def compare(
     report = {
         "version": 2 if three_way else 1, "initial_id": initial.candidate_id,
         "proposals": PROPOSALS, "seeds": list(seeds), "model": model,
+        "proposal_template": "vector" if vectorized else "block",
         "groups" if three_way else "pairs": groups, "complete": False,
     }
 
@@ -58,7 +61,7 @@ def compare(
 
         generator = RmsnormGenerator(
             template, seed=seed, selector=choose if use_model else None,
-            include_compiler=policy == "compiler",
+            include_compiler=policy == "compiler", vectorized=vectorized,
         )
         engine = EvolutionEngine(
             generator=generator,
