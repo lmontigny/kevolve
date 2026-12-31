@@ -33,7 +33,9 @@ DEFAULT = Tuning(8, 1, False)
 TUNINGS = tuple(Tuning(*values) for values in product((1, 2, 4, 8), (1, 2, 4, 8), (False, True)))
 
 
-def _model_feedback(feedback: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
+def _model_feedback(
+    feedback: Mapping[str, JsonValue], *, include_compiler: bool = True,
+) -> dict[str, JsonValue]:
     """Keep held-out seeds, inputs, and host commands in local history only."""
     keys = ("architecture", "compilation", "correctness", "benchmark", "last_failure")
     result = {key: feedback[key] for key in keys if key in feedback}
@@ -42,10 +44,10 @@ def _model_feedback(feedback: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
         result["timing"] = {
             key: timing[key] for key in ("gpu", "rows", "width", "median_ms")
         }
-    if feedback.get("compilation") == "nvcc_failed":
+    if include_compiler and feedback.get("compilation") == "nvcc_failed":
         result["compiler_error"] = str(feedback.get("stderr", ""))[:2000]
     resources = summarize(feedback.get("resources"), "rmsnorm_candidate")
-    if resources is not None:
+    if include_compiler and resources is not None:
         result["resources"] = resources
     run = feedback.get("harness_run")
     if isinstance(run, dict):
@@ -61,12 +63,14 @@ class RmsnormGenerator:
     def __init__(
         self, template: str, *, seed: int = 0,
         selector: Callable[[str, int], int] | None = None,
+        include_compiler: bool = True,
     ) -> None:
         if template.count(DEFAULT.constants()) != 1:
             raise ValueError("expected one RMSNorm tuning block in variants/block.cu")
         self.template = template
         self.seed = seed
         self.selector = selector
+        self.include_compiler = include_compiler
         self._tried: dict[str, Tuning] = {}
 
     def tuning_for(self, candidate_id: str) -> Tuning | None:
@@ -108,9 +112,10 @@ class RmsnormGenerator:
                 "zero-based integer choice.\n"
                 + json.dumps({
                     "parent": parent.source,
-                    "feedback": _model_feedback(feedback),
+                    "feedback": _model_feedback(feedback, include_compiler=self.include_compiler),
                     "last_diagnostics": (
-                        _model_feedback(diagnostics) if isinstance(diagnostics, dict) else None
+                        _model_feedback(diagnostics, include_compiler=self.include_compiler)
+                        if isinstance(diagnostics, dict) else None
                     ),
                     "failed_tuning": previous._asdict() if previous else None,
                     "choices": [choice._asdict() for choice in choices],

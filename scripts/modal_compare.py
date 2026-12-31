@@ -1,4 +1,4 @@
-"""One optional, paired RMSNorm experiment. Run with modal run -d -m scripts.modal_compare."""
+"""Optional H100 search experiment. Add --three-way to isolate compiler feedback."""
 
 from contextlib import contextmanager
 import json
@@ -81,8 +81,9 @@ def preflight() -> dict:
 
 
 @app.function(image=image, gpu=TARGETS["H100"][0], cpu=4, memory=8192,
-              timeout=360, retries=0, max_containers=1)
-def experiment() -> dict:
+              timeout=720, retries=0, max_containers=1, block_network=True,
+              restrict_modal_access=True, single_use_containers=True)
+def experiment(three_way: bool = False) -> dict:
     sys.path.insert(0, "/work/src")
     from kevolve.comparison import compare
     from kevolve.ollama import OllamaSelector
@@ -92,18 +93,19 @@ def experiment() -> dict:
         result["selector"] = metadata
         result["comparison"] = compare(
             Path("/work"), Path(tmp), result["architecture"], MODEL, OllamaSelector(MODEL),
+            three_way=three_way,
         )
     return result
 
 
 @app.local_entrypoint()
-def main(prepare_only: bool = False, resume: str = "") -> None:
+def main(prepare_only: bool = False, resume: str = "", three_way: bool = False) -> None:
     if prepare_only and resume:
         raise ValueError("use either --prepare-only or --resume")
     if prepare_only:
         print(preflight.remote())
         return
-    call = modal.FunctionCall.from_id(resume) if resume else experiment.spawn()
+    call = modal.FunctionCall.from_id(resume) if resume else experiment.spawn(three_way)
     print(f"Retrieve this run with --resume {call.object_id}", flush=True)
     result = call.get()
     if result.get("selector", {}).get("digest") != DIGEST or "comparison" not in result:
@@ -116,16 +118,17 @@ def main(prepare_only: bool = False, resume: str = "") -> None:
     comparison = result["comparison"]
     if not comparison["complete"]:
         raise RuntimeError(f"Incomplete comparison. Inspect {path}")
-    for pair in comparison["pairs"]:
-        for policy, trial in pair["trials"].items():
-            print(pair["seed"], policy, trial["best_id"],
+    groups = comparison["groups"] if "groups" in comparison else comparison["pairs"]
+    for group in groups:
+        for policy, trial in group["trials"].items():
+            print(group["seed"], policy, trial["best_id"],
                   f"best {trial['best_ms'] * 1000:.3f} us",
                   f"repeat {trial['winner_repeat_ms'] * 1000:.3f} us",
                   f"baseline repeat {trial['baseline_repeat_ms'] * 1000:.3f} us")
-    for policy in ("seeded", "model"):
+    for policy in groups[0]["trials"]:
         times = [
-            pair["trials"][policy]["winner_repeat_ms"] * 1000
-            for pair in comparison["pairs"]
+            group["trials"][policy]["winner_repeat_ms"] * 1000
+            for group in groups
         ]
         print(f"{policy} confirmed median {median(times):.3f} us "
               f"(range {min(times):.3f} to {max(times):.3f} us)")

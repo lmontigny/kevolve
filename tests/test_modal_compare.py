@@ -72,3 +72,21 @@ class ModalCompareTests(unittest.TestCase):
             self.runner["main"]()
         self.assertIn("model confirmed median 2500.000 us", log.getvalue())
         self.assertIn("seeded confirmed median 2500.000 us", log.getvalue())
+
+    def test_three_way_report_summarizes_each_policy(self):
+        trial = {"best_id": "test", "best_ms": 1, "baseline_repeat_ms": 2,
+                 "winner_repeat_ms": 3}
+        policies = ("seeded", "timing", "compiler")
+        group = {"seed": 0, "trials": dict.fromkeys(policies, trial)}
+        call = self.worker.spawn.return_value
+        call.object_id = "fc-example"
+        call.get.return_value = {
+            "selector": {"digest": self.runner["DIGEST"]},
+            "comparison": {"complete": True, "groups": [group]},
+        }
+        with (contextlib.redirect_stdout(io.StringIO()) as log,
+              patch.object(Path, "mkdir"), patch.object(Path, "write_text")):
+            self.runner["main"](three_way=True)
+        self.worker.spawn.assert_called_once_with(True)
+        for policy in policies:
+            self.assertIn(f"{policy} confirmed median 3000.000 us", log.getvalue())

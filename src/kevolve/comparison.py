@@ -1,6 +1,8 @@
-"""Paired, fixed-budget RMSNorm searches on a single CUDA worker."""
+"""Fixed-budget RMSNorm searches on a single CUDA worker."""
 
 from collections.abc import Callable
+from itertools import permutations
+import json
 from pathlib import Path
 
 from kevolve.engine import EvolutionConfig, EvolutionEngine
@@ -14,33 +16,49 @@ from kevolve.rmsnorm import RmsnormGenerator, Tuning
 START = Tuning(8, 1, True)
 SEEDS = (0, 1, 2, 3)
 PROPOSALS = 4
+FEEDBACK_ORDERS = tuple(permutations(("seeded", "timing", "compiler")))
 
 
 def compare(
     root: Path, output: Path, architecture: str, model: str,
-    selector: Callable[[str, int], int],
+    selector: Callable[[str, int], int], *, three_way: bool = False,
 ) -> dict:
-    """Return all histories, including partial trials. Only complete pairs qualify."""
+    """Keep the original paired protocol or run all six three-policy orders."""
     workload = root / "kernels/rmsnorm"
     template = (workload / "variants/block.cu").read_text(encoding="utf-8")
     initial = Candidate.from_source(RmsnormGenerator(template).source_for(START))
     noop = Candidate.from_source((root / "tests/fixtures/rmsnorm_noop.cu").read_text())
+    orders = FEEDBACK_ORDERS if three_way else tuple(
+        ("seeded", "model") if i % 2 == 0 else ("model", "seeded")
+        for i in range(len(SEEDS))
+    )
+    seeds = tuple(range(len(orders))) if three_way else SEEDS
+    groups: list[dict] = []
     report = {
-        "version": 1, "initial_id": initial.candidate_id, "proposals": PROPOSALS,
-        "seeds": list(SEEDS), "model": model, "pairs": [], "complete": False,
+        "version": 2 if three_way else 1, "initial_id": initial.candidate_id,
+        "proposals": PROPOSALS, "seeds": list(seeds), "model": model,
+        "groups" if three_way else "pairs": groups, "complete": False,
     }
 
     def run(name: str, seed: int, candidate: Candidate, policy: str, iterations: int) -> dict:
         choices: list[int] = []
+        prompts: list[str] = []
+        use_model = policy in ("model", "timing", "compiler")
 
         def choose(prompt: str, count: int) -> int:
+            prompts.append(prompt)
+            if three_way:
+                context = json.loads(prompt.split("\n", 1)[1])["feedback"]
+                if "timing" not in context or ("resources" in context) != (policy == "compiler"):
+                    raise ValueError(f"missing or unexpected feedback for {policy}")
             index = selector(prompt, count)
             if type(index) is int and 0 <= index < count:
                 choices.append(index)
             return index
 
         generator = RmsnormGenerator(
-            template, seed=seed, selector=choose if policy == "model" else None,
+            template, seed=seed, selector=choose if use_model else None,
+            include_compiler=policy == "compiler",
         )
         engine = EvolutionEngine(
             generator=generator,
@@ -51,10 +69,11 @@ def compare(
         history = engine.run(
             candidate, workload=workload, run_id=name,
             mutation_config={"seed": seed, "policy": policy,
-                             "model": model if policy == "model" else None},
+                             "model": model if use_model else None},
         ).history.to_dict()
-        if policy == "model":
+        if use_model:
             history["selected_indices"] = choices
+            history["prompts"] = prompts
         return history
 
     control = report["control"] = run("control", 0, noop, "control", 0)
@@ -64,16 +83,15 @@ def compare(
             or attempt["evaluation"]["feedback"].get("benchmark") != "not_run"):
         return report
 
-    for index, seed in enumerate(SEEDS):
-        order = ["seeded", "model"] if index % 2 == 0 else ["model", "seeded"]
-        pair = {"seed": seed, "order": order, "trials": {}, "complete": False}
-        report["pairs"].append(pair)
+    for seed, order in zip(seeds, orders):
+        group = {"seed": seed, "order": list(order), "trials": {}, "complete": False}
+        groups.append(group)
         for policy in order:
             prefix = f"{seed}-{policy}"
             history = run(prefix, seed, initial, policy, PROPOSALS)
             attempts = history["attempts"]
             failures = sum(a["status"] != "success" for a in attempts)
-            trial = pair["trials"][policy] = {
+            trial = group["trials"][policy] = {
                 "history": history, "attempts": len(attempts), "failures": failures,
                 "failure_rate": failures / len(attempts),
                 "evaluations": sum(a["evaluation"] is not None for a in attempts),
@@ -92,7 +110,8 @@ def compare(
             )
             # Fresh timings never enter the search or change the winner.
             checks = [("baseline", initial), ("winner", winner)]
-            if policy == order[1]:
+            winner_first = seed % 2 == 1 if three_way else policy == order[1]
+            if winner_first:
                 checks.reverse()
             for role, candidate in checks:
                 repeat = run(f"{prefix}-{role}", seed, candidate, "confirmation", 0)
@@ -101,7 +120,7 @@ def compare(
                 if not _measured(repeated):
                     return report
                 trial[role + "_repeat_ms"] = repeated["evaluation"]["score"]
-        pair["complete"] = True
+        group["complete"] = True
     report["complete"] = True
     return report
 
