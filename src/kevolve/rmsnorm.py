@@ -9,6 +9,7 @@ import json
 from typing import NamedTuple
 
 from kevolve.models import Candidate, JsonValue
+from kevolve.ptxas import summarize
 
 
 class Tuning(NamedTuple):
@@ -43,6 +44,9 @@ def _model_feedback(feedback: Mapping[str, JsonValue]) -> dict[str, JsonValue]:
         }
     if feedback.get("compilation") == "nvcc_failed":
         result["compiler_error"] = str(feedback.get("stderr", ""))[:2000]
+    resources = summarize(feedback.get("resources"), "rmsnorm_candidate")
+    if resources is not None:
+        result["resources"] = resources
     run = feedback.get("harness_run")
     if isinstance(run, dict):
         diagnostic = str(run.get("stderr", ""))

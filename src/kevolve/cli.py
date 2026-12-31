@@ -70,6 +70,11 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="history JSON path (default: .kevolve/runs/<run-id>.json)",
     )
+    optimize.add_argument(
+        "--artifacts",
+        type=Path,
+        help="save compiler logs and PTX per candidate here (CUDA backend only)",
+    )
     return parser
 
 
@@ -91,6 +96,8 @@ def optimize(args: argparse.Namespace) -> int:
             "CUDA compile-only and verification runs require --iterations 0 "
             "or an RMSNorm generator"
         )
+    if args.artifacts is not None and args.backend != "cuda":
+        raise ValueError("--artifacts requires --backend cuda")
     workload = args.workload.resolve()
     if args.benchmark_rmsnorm and (args.backend != "cuda" or workload.name != "rmsnorm"):
         raise ValueError("--benchmark-rmsnorm requires --backend cuda and an rmsnorm workload")
@@ -139,6 +146,7 @@ def optimize(args: argparse.Namespace) -> int:
             benchmark_rmsnorm=args.benchmark_rmsnorm,
             seed=args.seed,
             timeout_seconds=args.compile_timeout,
+            artifact_dir=args.artifacts,
         )
     )
     engine = EvolutionEngine(

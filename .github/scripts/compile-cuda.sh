@@ -11,13 +11,20 @@ compile_kernel() {
   local variant=()
   if [[ -n ${2:-} ]]; then variant=(--variant "$2"); fi
   PYTHONPATH=src python3 -m kevolve optimize "kernels/$workload" "${variant[@]}" \
-    --backend cuda --architecture sm_89 --iterations 0 --history "$base.json"
+    --backend cuda --architecture sm_89 --iterations 0 --history "$base.json" \
+    --artifacts "$base.artifacts"
   jq -e '
     .final_population == [] and (.attempts | length) == 1 and
     (.attempts[0].evaluation | .status == "compiled" and .is_mock == false and
       .score == null and .feedback.architecture == "sm_89" and
-      .feedback.correctness == "not_run" and .feedback.benchmark == "not_run")
-  ' "$base.json"
+      .feedback.correctness == "not_run" and .feedback.benchmark == "not_run" and
+      .feedback.resources.status == "parsed" and
+      (.feedback.resources.kernels[$kernel].registers | type) == "number" and
+      .feedback.resources.kernels[$kernel].spill_store_bytes == 0)
+  ' --arg kernel "${workload}_candidate" "$base.json"
+  local saved
+  saved=$(jq -r '.attempts[0].evaluation.feedback.artifacts.ptx' "$base.json")
+  grep -Eq "\\.entry[[:space:]]+${workload}_candidate" "$base.artifacts/$saved"
   # Use exactly the device source selected by the CLI, including for variants.
   jq -j '.attempts[0].candidate.source' "$base.json" > "$kernel"
   nvcc --std=c++17 --gpu-architecture=sm_89 --ptx "$kernel" -o "$base.ptx" \

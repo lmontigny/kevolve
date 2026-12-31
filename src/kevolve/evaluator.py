@@ -16,6 +16,7 @@ from typing import Protocol
 from kevolve.benchmark import parse_rmsnorm_timing
 from kevolve.environment import ProbeResult, file_digests, run_probe
 from kevolve.models import Candidate, EvaluationResult, EvaluationStatus, JsonValue
+from kevolve.ptxas import parse_resource_usage
 
 
 class Evaluator(Protocol):
@@ -104,6 +105,7 @@ class CudaEvaluator:
         nvcc: str | Path | None = None,
         runner: CommandRunner | None = None,
         probe: Probe | None = None,
+        artifact_dir: Path | None = None,
     ) -> None:
         if not self._ARCHITECTURE_PATTERN.fullmatch(architecture):
             raise ValueError("architecture must use the form sm_89")
@@ -120,6 +122,8 @@ class CudaEvaluator:
         self._nvcc = str(nvcc) if nvcc is not None else None
         self._runner = runner or subprocess.run
         self._probe = probe or run_probe
+        # Optional raw compiler output, keyed by the stable candidate ID.
+        self._artifact_dir = artifact_dir
 
     def environment(self) -> dict[str, JsonValue]:
         """Record compiler, driver and GPU details. Probe failures are data."""
@@ -161,6 +165,7 @@ class CudaEvaluator:
             "--std=c++17",
             f"--gpu-architecture={self._architecture}",
             "--cubin",
+            "--resource-usage",
             "candidate.cu",
             "--output-file",
             "candidate.cubin",
@@ -183,6 +188,11 @@ class CudaEvaluator:
                     duration_seconds=time.monotonic() - started,
                     returncode=completed.returncode,
                 )
+                feedback["resources"] = parse_resource_usage(completed.stderr)
+                if self._artifact_dir is not None:
+                    feedback["artifacts"] = self._save_artifacts(
+                        nvcc, candidate, build_directory, completed, compiled
+                    )
                 if not compiled:
                     status = EvaluationStatus.COMPILE_ERROR
                 elif self._verify_rmsnorm:
@@ -233,6 +243,43 @@ class CudaEvaluator:
             timeout=self._timeout_seconds,
             check=False,
         )
+
+    def _save_artifacts(
+        self,
+        nvcc: str,
+        candidate: Candidate,
+        directory: Path,
+        compiled: subprocess.CompletedProcess[str],
+        succeeded: bool,
+    ) -> dict[str, JsonValue]:
+        """Write the compiler log and, after a successful build, the PTX."""
+        assert self._artifact_dir is not None
+        self._artifact_dir.mkdir(parents=True, exist_ok=True)
+        stem = f"{candidate.candidate_id}.{self._architecture}"
+        log = self._artifact_dir / f"{stem}.compiler.txt"
+        log.write_text(compiled.stdout + compiled.stderr, encoding="utf-8")
+        saved: dict[str, JsonValue] = {"compiler_log": log.name}
+        if not succeeded:
+            return saved
+        command = [
+            nvcc, "--std=c++17", f"--gpu-architecture={self._architecture}",
+            "--ptx", "candidate.cu", "--output-file", "candidate.ptx",
+        ]
+        try:
+            result = self._run(command, directory)
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            saved["ptx_error"] = type(exc).__name__
+            return saved
+        ptx = directory / "candidate.ptx"
+        if result.returncode != 0 or not ptx.is_file():
+            saved["ptx_error"] = f"nvcc --ptx exited with {result.returncode}"
+            return saved
+        data = ptx.read_bytes()
+        target = self._artifact_dir / f"{stem}.ptx"
+        target.write_bytes(data)
+        saved["ptx"] = target.name
+        saved["ptx_sha256"] = hashlib.sha256(data).hexdigest()
+        return saved
 
     def _held_out_seed(self, candidate: Candidate) -> int:
         # Stable for a run seed and candidate, but absent from candidate source.

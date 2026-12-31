@@ -1,0 +1,9 @@
+{
+ "source": "nvcc --std=c++17 --gpu-architecture=sm_89 --cubin --resource-usage, stderr. Kernels: kernels/rmsnorm/candidate.cu, kernels/rmsnorm/variants/block.cu, tests/fixtures/ptxas/spill.cu with --maxrregcount=16. Compiled in CPU-only Modal containers from nvidia/cuda devel images.",
+ "nvcc": "Cuda compilation tools, release 12.4, V12.4.131",
+ "outputs": {
+  "rmsnorm": "ptxas info    : 0 bytes gmem\nptxas info    : Compiling entry function 'rmsnorm_candidate' for 'sm_89'\nptxas info    : Function properties for rmsnorm_candidate\n    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads\nptxas info    : Used 39 registers, 388 bytes cmem[0]\n",
+  "rmsnorm-block": "ptxas info    : 0 bytes gmem\nptxas info    : Compiling entry function 'rmsnorm_candidate' for 'sm_89'\nptxas info    : Function properties for rmsnorm_candidate\n    0 bytes stack frame, 0 bytes spill stores, 0 bytes spill loads\nptxas info    : Used 39 registers, 36 bytes smem, 388 bytes cmem[0]\n",
+  "spill": "ptxas warning : For profile sm_89 adjusting per thread register count of 16 to lower bound of 24\nptxas info    : Overriding maximum register limit 256 for 'spill_candidate' with  24 of maxrregcount option\nptxas info    : 0 bytes gmem\nptxas info    : Compiling entry function 'spill_candidate' for 'sm_89'\nptxas info    : Function properties for spill_candidate\n    1328 bytes stack frame, 1656 bytes spill stores, 1680 bytes spill loads\nptxas info    : Used 24 registers, 1328 bytes cumulative stack size, 376 bytes cmem[0]\n"
+ }
+}
