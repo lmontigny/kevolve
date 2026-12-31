@@ -56,7 +56,7 @@ modelled.
 
 | Approach | Evidence | Assessment |
 |---|---|---|
-| Static PTX or SASS metrics (instruction and register counts from the compiler) | [arXiv:2607.02541](https://arxiv.org/abs/2607.02541) reports that static deltas flag structural regressions but are not a reliable quantitative runtime predictor at small-kernel scale, and miss semantic bugs that compile to identical PTX. | Useful as **feedback** for mutations (milestone 4), not as a score. |
+| Static PTX or SASS metrics (instruction and register counts from the compiler) | [arXiv:2607.02541](https://arxiv.org/abs/2607.02541) reports that static deltas flag structural regressions but are not a reliable quantitative runtime predictor at small-kernel scale, and miss semantic bugs that compile to identical PTX. | Useful as **feedback** for mutations, not as a score. |
 | Counter-based roofline estimate | Combine PantheonSim's dynamic bytes, sectors and instruction mix with a profile's peak bandwidth and throughput to get a lower-bound time. Standard roofline reasoning; not yet calibrated for kevolve. | **Best GPU-free proxy** for memory-bound kernels such as RMSNorm. It rewards coalescing and fewer passes over memory, and cannot see occupancy or latency effects. |
 | Analytical models ([TileSight, arXiv:2607.22432](https://arxiv.org/abs/2607.22432)), learned predictors ([arXiv:2611.32975](https://arxiv.org/abs/2611.32975) and work it cites) | Reported errors vary widely by kernel and architecture (*unverified*). | Worth revisiting after hardware calibration data exists. |
 | Cycle-level simulation (Accel-Sim) | Most detailed. | Needs a GPU to trace each new candidate; see section 2. |
@@ -84,27 +84,18 @@ fixed checker cases happen not to catch. Any proxy score must sit behind the
 fixed correctness harness, and that harness should gain held-out shapes before
 a proxy drives a long search.
 
-## 6. Recommendation
+## 6. Interpreting simulator output
 
-1. **Correctness without a GPU: keep PantheonSim in CI** (PR #6). Keep
-   the deliberately broken control kernel so the gate is shown to fail.
-   Treat profiles that were not measured on a card as provisional.
-2. **Record PantheonSim counters as structured, labelled feedback.** Store
-   them with each attempt as `simulated_counters`, never as timings, and feed
-   coalescing, bank conflicts and divergence into mutation prompts in
-   milestone 4.
-3. **Optionally add an estimated-cost evaluator** behind the existing
-   `Evaluator` protocol: a roofline lower bound from the counters and the
-   `sm_89` profile. Every value is labelled `estimated`, never described as a
-   GPU timing, and the backend stays outside the generic search engine.
-   Whether estimated candidates may enter the active population, or only a
-   separate exploratory population, is an open decision.
-4. **Calibrate on owned hardware, not rented time.** A short session on the
-   RTX 4070 Super can time the baseline and a few evolved candidates with CUDA
-   events. That shows whether the estimate ranks candidates in the right
-   order, and only measured timings are reported as performance.
-5. **Do not build on Accel-Sim for now.** Reconsider it if per-candidate
-   traces become available, or for one-off studies of a few final kernels.
+PantheonSim in CI uses a deliberately broken control kernel to test the
+correctness gate. Treat unmeasured device profiles as provisional.
+Coalescing, bank conflicts and divergence can inform mutation prompts.
+Record these as simulated counters, separate from hardware timings.
+
+A roofline estimate based on counters and an `sm_89` profile would need
+calibration against CUDA-event measurements on a physical RTX 4070 Super.
+Accel-Sim requires per-candidate traces, which limits its use in a search.
+See [PLAN.md](../PLAN.md#hardware-and-reproducibility) for the hardware
+comparison and scoring rules.
 
 ## 7. Platform notes
 

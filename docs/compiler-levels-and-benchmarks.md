@@ -79,16 +79,8 @@ extension points for future Triton, compiler-IR, direct PTX, and HIP backends.
 | [NVIDIA SOL-ExecBench](https://research.nvidia.com/benchmarks/sol-execbench/blog/introducing-sol-execbench) | Correctness and proximity to analytically derived hardware speed-of-light bounds on real B200 hardware | A strong model for reproducible harnesses and hardware-grounded scoring; its Blackwell workloads and bounds are not directly transferable to the RTX 4070 Super |
 | [NVIDIA ComputeEval](https://developer.nvidia.com/blog/announcing-computeeval-an-open-source-framework-for-evaluating-llms-on-cuda/) | CUDA code-generation correctness across parallel-programming tasks, with compilation and sandboxed execution | Useful for testing CUDA generation reliability and verification breadth; less focused on peak kernel performance than the other three |
 
-### Suggested use by phase
-
-- **Milestones 1–2:** borrow ComputeEval's emphasis on compilation and robust
-  correctness, and KernelBench's separation of reference semantics from
-  candidate implementations.
-- **Milestones 3–4:** compare the evolutionary feedback loop with KernelBench's
-  iterative setting and PTXBench's architecture-specific feedback.
-- **Milestone 5:** adopt the reproducibility lessons of SOL-ExecBench—isolated
-  execution, controlled timing, multiple workloads, and explicit hardware
-  metadata—while defining bounds and baselines appropriate to `sm_89`.
+See [PLAN.md](../PLAN.md) for the order of experiments. For comparisons on
+the RTX 4070 Super, use baselines and bounds appropriate to `sm_89`.
 
 No benchmark result is recorded here. Any future kevolve comparison must be run
 on the named hardware using the benchmark's prescribed evaluator.

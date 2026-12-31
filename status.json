@@ -1,15 +1,7 @@
 {
-  "version": 1,
+  "version": 2,
   "updated": "2026-12-30",
-  "milestone": 4,
   "summary": "Qwen wrote a new CUDA reduction expression for RMSNorm. It passed verification on H100. Both measurements showed slightly higher latency than the original, with overlapping sample ranges.",
-  "roadmap": [
-    "Run deterministic mock searches, select candidates and save every attempt in JSON.",
-    "Generate CUDA variants, verify them against a CPU reference and rank valid candidates by CUDA-event time.",
-    "Compare model selection with seeded search and test bounded edits to CUDA device code.",
-    "Inspect PTX, registers, shared memory and spills to guide the next mutation.",
-    "Pin environments, export measurements and document RMSNorm before adding Softmax and SwiGLU."
-  ],
   "completed": [
     "Deterministic mock evaluator, population selection and versioned experiment history.",
     "RMSNorm baseline and experimental MHA, GQA and MQA attention kernels.",
@@ -27,10 +19,6 @@
     "Verified and timed the same serial baseline and three parallel variants on H100 and B200 using CUDA 12.8.1. Both GPUs rejected the no-op.",
     "Compared Qwen2.5-Coder 1.5B with seeded selection on H100. All 40 search evaluations and 16 fresh confirmations passed the fixed checker.",
     "Verified one model-written addition tree on H100. Recorded two duplicate proposals and repeated both kernels in reverse order."
-  ],
-  "next": [
-    "Capture PTX and compiler diagnostics per candidate to compare instruction order, registers and spills (#18).",
-    "Repeat the hardware sweep on the RTX 4070 Super and check whether the ranking changes."
   ],
   "blockers": [
     "The source-edit experiment changes a single sum of four accumulators. It does not establish a speedup or a change in machine instructions.",

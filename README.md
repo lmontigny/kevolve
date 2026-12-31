@@ -8,10 +8,10 @@ product or service.
 It keeps candidate generation, evaluation, population selection, and experiment
 history separate so each part can be replaced independently.
 
-[Live tracker and review queue](https://github.com/lmontigny/kevolve/issues/15) ·
-[Project website](https://www.lmontigny.com/kevolve/) ·
-[Status on main](STATUS.md) ·
-[Implementation plan](PLAN.md)
+**[Project plan and next steps](PLAN.md)** ·
+[Results](STATUS.md) ·
+[Issues and PRs](https://github.com/lmontigny/kevolve/issues/15) ·
+[Website](https://www.lmontigny.com/kevolve/)
 
 ## Try it locally
 
@@ -97,7 +97,7 @@ kevolve optimize kernels/rmsnorm --generator rmsnorm-edit \
   --ollama-model qwen2.5-coder:1.5b --backend mock --iterations 1
 ```
 
-For future Python kernels, see the [Triton and Helion plan](docs/python-kernel-dsls.md).
+For future Python kernels, see [Triton and Helion in the plan](PLAN.md#python-kernel-dsls).
 Both frontends are proposals.
 
 ### Developing on an Apple Silicon Mac
@@ -221,9 +221,11 @@ review is available, request it with `gh pr edit <number> --add-reviewer @copilo
 
 ## Project tracking and research
 
-Edit [status.json](status.json) when progress changes. Run
-`python3 scripts/project_status.py` and commit the updated [dashboard](STATUS.md).
-CI checks for drift and builds the [website](website/) from the same data.
+Keep all priorities, milestones and future work in [PLAN.md](PLAN.md).
+The [website](website/) reads its stage table directly. Record measured results
+and limitations in [status.json](status.json), then run
+`python3 scripts/project_status.py` to regenerate [STATUS.md](STATUS.md).
+CI checks the plan and the generated report.
 Passing builds on `main` publish to GitHub Pages.
 
 See [PROJECT.md](PROJECT.md),
