@@ -11,6 +11,7 @@ The kernel supports causal and non-causal attention and distinct query/KV
 sequence lengths. It does not implement a KV cache manager, paged attention,
 backpropagation, dropout, or fused projections.
 
-The fixed correctness and CUDA-event benchmark harness belongs under `harness/`
-and will be implemented in milestone 2. Mutation is restricted to
-`candidate.cu`. No GPU performance result has been measured for this scaffold.
+The [attention harness](harness/) is still a placeholder. Mutation is
+restricted to `candidate.cu`. No GPU performance result has been measured
+for this scaffold. See [PLAN.md](../../PLAN.md#from-rmsnorm-to-autonomous-search)
+for workload priorities.

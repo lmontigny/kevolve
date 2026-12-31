@@ -1,97 +1,112 @@
-# Implementation plan
+# kevolve plan
 
-See the [current milestone and validation status](STATUS.md) for progress.
+Build a GPU kernel research agent that can take a working kernel, propose a
+change, verify it, measure it and explain the result. The test is whether it
+can repeatedly beat a strong baseline under a fixed evaluation budget.
 
-## Milestone 1 — Local search foundation
+## Seven stages
 
-- Establish a lightweight Python package and `kevolve` CLI.
-- Define candidate, mutation generator, evaluator, result, population, and run
-  record models.
-- Implement a deterministic mutation generator suitable for local smoke tests.
-- Implement a deterministic mock evaluator whose output is explicitly marked as
-  synthetic and does not depend on Python's randomized hash function.
-- Implement selection over a population of at most five successful candidates.
-- Persist every attempt, successful or failed, in versioned JSON history files.
-- Add an RMSNorm example candidate, while keeping fixed harness assets outside
-  generated candidate control.
-- Test CLI parsing, determinism, selection, failures, limits, and persistence on
-  macOS without CUDA.
+| Stage | Milestone | State | Goal |
+| --- | --- | --- | --- |
+| 1 | Evolutionary search | Complete | Run deterministic mock searches on a Mac, retain up to five successful candidates and record every attempt. |
+| 2 | CUDA execution and verification | Complete | Compile with nvcc, check RMSNorm against a fixed CPU reference and rank correct kernels by CUDA-event time. |
+| 3 | LLM-generated kernel modifications | Complete | Compare model-guided and seeded search, then verify a model-written CUDA expression on H100. |
+| 4 | Compiler feedback | In progress | Compare the compiler output for the original and model-written RMSNorm reductions. Test whether compiler feedback improves search. |
+| 5 | Hardware-aware optimization | Planned | Make benchmarks reproducible across shapes and devices, then use profiling to guide changes to memory access and reductions. |
+| 6 | Algorithmic exploration | Planned | Compare algorithms, fusion and Python kernel frontends against strong CUDA baselines under equal budgets. |
+| 7 | Autonomous kernel discovery | Planned | Give the agent a kernel, a target GPU and a budget. Have it choose what to try and produce a reproducible explanation of the result. |
 
-Exit criteria: all milestone-1 tests pass, the target CLI works with the mock
-backend, and a review finds no unresolved correctness, boundary, or scope issue.
+## Compiler feedback and broader CUDA edits
 
-Completion note (2026-12-25): 12 local tests pass, the CLI smoke test writes explicitly
-labelled mock results, and the review found no unresolved milestone-1 issues.
+On H100, Qwen2.5-Coder and seeded search picked the same winning source in
+[all four paired trials](docs/paired-search.md). A [model-written reduction](docs/rmsnorm-source-edits.md)
+passed verification, but its two measurements were slightly slower and the
+sample ranges overlapped. We know the source changed. We don't yet know
+whether the compiler emitted different instructions.
 
-## Attention exploration scaffold
+[PR #29](https://github.com/lmontigny/kevolve/pull/29) completed
+[#18](https://github.com/lmontigny/kevolve/issues/18). CUDA runs now record
+per-kernel resource usage and include a compact summary in model prompts.
+The `--artifacts` option saves compiler logs and PTX by source ID and architecture.
 
-Status: complete (2026-12-25)
+1. **Compare the two reductions.** Recompile both for H100 (`sm_90`) with
+   the same toolkit and flags. Compare PTX instruction order, registers,
+   shared memory, stack usage and spills. Inspect native instructions when
+   PTX alone is inconclusive. Record identical output as a valid result.
+2. **Test whether the feedback helps.** Compare compiler-informed proposals
+   against seeded and timing-only search on the same GPU, shapes and budget.
+   Repeat the winners on fresh runs. Report ties, regressions and failures.
+3. **Broaden CUDA edits.** Go beyond a four-term sum. Try vectorized loads
+   and stores with safe tails, different thread layouts, warp reductions
+   and memory reuse. Keep the evaluator in control of launch and measurement.
 
-- Document current dense, grouped-query, multi-query, paged, latent, and sparse
-  attention approaches and their relevance to Ada (`sm_89`).
-- Add a slow source baseline parameterized across MHA, GQA, and MQA.
-- Keep the attention correctness and benchmark harness deferred to milestone 2;
-  do not report mock scores as attention performance.
+## Hardware and reproducibility
 
-## Milestone 2 — CUDA evaluator and fixed harness
+Use RMSNorm until the comparison is repeatable. Pin toolchain and environment,
+record the driver, hardware, precision, shapes and clock or power conditions,
+and export machine-readable results with reproduction commands. Keep JIT and
+compilation costs separate from steady-state kernel latency.
 
-- Add `nvcc` compilation for `sm_89` with captured diagnostics. Implemented in
-  the compilation-only evaluator slice; compiled candidates receive no score
-  and cannot enter the active population.
-- PR #5 exercises the real CUDA compiler in GPU-free CI and archives PTX and
-  raw assembler diagnostics. Structured feedback remains in milestone 4.
-- Implemented the opt-in RMSNorm checker with five fixed and four seeded
-  held-out cases, a CPU reference and fixed tolerances. Validate passing
-  and failing kernels on hardware.
-- Exercise the checker in a separate [simulation experiment](docs/gpu-simulators.md)
-  with a no-op negative control. Keep simulated results outside the population.
-- Screen generated RMSNorm kernels with an opt-in compilation or verification
-  gate. The [first complete sweep](https://github.com/lmontigny/kevolve/actions/runs/52507586655)
-  covered the serial baseline and all 32 configurations on three simulated profiles.
-  The physical T4 check is documented in the [hardware experiment](docs/modal-t4.md).
-- The [GPU-free evaluation note](docs/gpu-free-evaluation.md) finds no
-  simulator that yields `sm_89` timings. Simulator counters may later drive
-  feedback or an `estimated` cost model. Performance still needs hardware.
-- Implemented opt-in hardware ranking using the median of 11 CUDA-event
-  samples after warm-up. The Modal runner exercises the same checker on
-  [T4](docs/modal-t4.md), [H100 and B200](docs/modal-h100-b200.md).
-- Version 2 histories include host and toolchain metadata, GPU information,
-  checker digests and per-candidate timing samples for measured runs.
-- Repeat the T4 experiment on the original RTX 4070 Super target.
+- **Device transfer.** Repeat the [T4 sweep](docs/modal-t4.md) on a physical
+  RTX 4070 Super in [#19](https://github.com/lmontigny/kevolve/issues/19)
+  when available. Start with the same FP32 1,024 × 4,096 case and source IDs.
+  Compare rankings with [H100 and B200](docs/modal-h100-b200.md) and report
+  additional shapes separately. This check can run alongside compiler work.
+- **Profiling.** Use hardware counters such as those from Nsight Compute
+  to test specific hypotheses about memory traffic, occupancy and stalls.
+  Confirm each improvement with the fixed timing protocol. Mock scores,
+  [simulation](docs/gpu-simulators.md) and compiler metrics never count as
+  hardware measurements.
+- **Optional simulation study.** Compare simulator counters and estimated
+  costs against physical timings before using them to guide search. Keep
+  simulated and estimated results out of hardware rankings.
 
-## Milestone 3 — LLM-guided evolution
+Document the RMSNorm commands, safety boundaries, extension points and
+limitations alongside the repeatable benchmark.
 
-- The first bounded generator supports a seeded policy and an optional Ollama
-  selector. It supplies parent source, remaining choices and evaluation feedback.
-  A model can select only an index into the allowed configurations. Errors
-  consume a recorded attempt and the next iteration keeps a passing parent.
-- [Paired H100 experiment](docs/paired-search.md) completed on 2026-12-30.
-  Qwen2.5-Coder and seeded search selected identical winners across four
-  seeds at four proposals each. No model advantage was established.
-- [Bounded CUDA source edit](docs/rmsnorm-source-edits.md) verified on H100
-  on 2026-12-30. Qwen wrote a balanced sum of four partial results. The
-  fixed checker accepted the edit. The original kernel remained faster
-  in both measurements, with overlapping sample ranges.
+## Python kernel DSLs
 
-## Future Python kernel frontends
+Deferred work is grouped under [#23](https://github.com/lmontigny/kevolve/issues/23).
+Keep CUDA C++ as the reference. The [Triton and Helion examples](docs/python-kernel-dsls.md)
+illustrate the same operation at two levels. Neither frontend is implemented.
 
-The [Triton and Helion plan](docs/python-kernel-dsls.md) starts with
-RMSNorm correctness parity in Triton, then compares a fixed Helion lowering
-under the same measurement budget. Track this separately in
-[#23](https://github.com/lmontigny/kevolve/issues/23). CUDA remains the
-reference for the current milestone.
+1. [Triton correctness · #25](https://github.com/lmontigny/kevolve/issues/25).
+   Start with one program per row. Share the trusted fixtures and reference,
+   adapt the launch, and check tails, NaN prefill, public and held-out cases
+   and negative controls. Withhold scores until timing parity is established.
+2. [Triton search · #26](https://github.com/lmontigny/kevolve/issues/26).
+   Compare a full row with streaming column tiles on H100. Sweep tile size
+   and warps. Use identical input buffers, precision, stream, warm-up, sample
+   counts and winner repeats. Measure the CUDA baseline through the same path.
+   Disable [Triton autotuning](https://triton-lang.org/main/python-api/generated/triton.autotune.html)
+   or count every configuration against the budget.
+3. [Helion parity · #27](https://github.com/lmontigny/kevolve/issues/27).
+   Lower a fixed [Helion configuration](https://helionlang.com/api/config.html)
+   to Triton. Inspect emitted code and launch count. Exclude fallbacks and
+   extra launches from single-kernel comparisons. Disable
+   inner tuning or charge every configuration it tries to the search budget.
+4. [Residual fusion · #28](https://github.com/lmontigny/kevolve/issues/28).
+   Define which outputs must be returned and time the entire fused and
+   unfused operations. Keep this ranking separate from standalone RMSNorm.
 
-## Milestone 4 — Compiler feedback
+## From RMSNorm to autonomous search
 
-- Capture PTX and structured `ptxas` data: registers, static/dynamic shared
-  memory, stack usage, and spills.
-- Feed concise compiler feedback into mutation requests.
-- Retain raw diagnostics for later inspection.
+After reproducible RMSNorm, add **Softmax** for stable reductions and
+**SwiGLU** for element-wise fusion. Then study fused residual RMSNorm,
+RoPE, quantized GEMV, tiled attention and MoE scheduling. Each new workload
+needs its own fixed reference and timing contract. The existing
+[attention scaffold](kernels/attention/README.md) covers MHA, GQA and MQA
+for local development. It has no hardware benchmark yet.
 
-## Milestone 5 — Reproducible benchmarks and documentation
+Start by changing CUDA source and inspecting PTX and SASS. Compare Triton
+and Helion for higher-level changes, then investigate compiler IR or PTX
+edits where measurements justify them. The eventual agent should select
+a level, propose an algorithm, test it in isolation and explain when a
+change helps or fails. Judge progress by three questions.
 
-- Pin and document software, driver, compiler, GPU, clock/power, and workload
-  conditions.
-- Add repeatable benchmark commands and machine-readable result export.
-- Document RMSNorm usage, extension points, safety boundaries, and limitations.
-- Add Softmax and SwiGLU only after the RMSNorm workflow is reproducible.
+- Does it beat conventional tuning with the same number of evaluations?
+- Do the gains transfer across GPU architectures and unseen shapes?
+- Can it match or beat strong PyTorch, Triton or specialized implementations
+  under the same correctness and timing conditions?
+
+[Measured results and limitations](STATUS.md) · [Issues and PRs](https://github.com/lmontigny/kevolve/issues/15)

@@ -165,18 +165,10 @@ references, as discussed in [compiler levels and benchmarks](compiler-levels-and
 Blackwell-specific operations and published performance bounds are not
 directly transferable to the Ada target (`sm_89`).
 
-## 8. Priorities and guardrails
+## 8. Experimental guardrails
 
-1. Finish the immutable RMSNorm correctness and timing harness before
-   accepting any GPU candidate.
-2. Build a small, inspectable mutation loop, then add compiler feedback.
-3. Study successful and failed CUDA transformations and their generated code.
-4. Explore direct PTX or Triton/IR mutations only after the CUDA workflow is
-   sound. Keep the backend abstraction small.
-5. Extend to attention, softmax, or SwiGLU after the first end-to-end result.
-
-See the [project dashboard](../STATUS.md) for implemented features,
-hardware validation and remaining work. The mock score must never
+See [PLAN.md](../PLAN.md) for priorities and [STATUS.md](../STATUS.md)
+for hardware validation. The mock score must never
 be interpreted as a hardware timing. Keep real generated code isolated from
 the trusted evaluator, benchmark and correctness harness, and run it in a
 controlled environment without secrets.

@@ -61,8 +61,8 @@ three topologies with `num_query_heads` and `num_kv_heads`.
 
 ## Proposed benchmark matrix
 
-Milestone 2 should keep a small deterministic matrix rather than combining every
-shape immediately:
+This example matrix covers a subset of shapes for the
+[attention workload](../PLAN.md#from-rmsnorm-to-autonomous-search).
 
 - Prefill: batch 1 and 4; sequence 128, 512, 2048, 4096; heads `(32, 32)`,
   `(32, 8)`, `(32, 1)`; head dimension 64 and 128; causal and non-causal.

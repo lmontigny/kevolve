@@ -21,7 +21,7 @@
 
 - [ ] Linked the relevant [tracker task](https://github.com/lmontigny/kevolve/issues/15)
       if applicable. Use `Refs #N` for stacked work and `Closes #N` when a PR into main completes it.
-- [ ] Reviewed `status.json` and updated progress, date and next task where needed.
-- [ ] Regenerated `STATUS.md` with `python3 scripts/project_status.py` if needed.
-- [ ] `PLAN.md` is updated if milestone scope or status changed.
+- [ ] Updated `PLAN.md` if priorities, scope or milestone state changed.
+- [ ] Updated `status.json` for new evidence and regenerated `STATUS.md` with
+      `python3 scripts/project_status.py` if needed.
 - [ ] Real hardware, toolchain, and workload details are recorded for any GPU result.

@@ -1,5 +1,7 @@
 # kevolve
 
+See [PLAN.md](PLAN.md) for milestones, priorities and future work.
+
 `kevolve` is a small open-source system for evolving faster GPU kernels. Given a
 known-correct CUDA kernel and a fixed workload harness, it asks a mutation
 generator for candidate implementations, evaluates them, and retains a small
@@ -45,10 +47,9 @@ evaluation feedback; they do not receive write access to the workload. The
 evaluator owns compilation and execution and treats the harness as immutable
 input.
 
-RMSNorm remains the first end-to-end workload. An experimental attention
-candidate now covers MHA, GQA, and MQA topology for local search development;
-its fixed CUDA harness remains milestone-2 work. Softmax and SwiGLU are deferred
-until the first end-to-end CUDA workflow is established.
+RMSNorm is the first end-to-end workload. An experimental attention
+candidate covers MHA, GQA and MQA topology for local search development.
+It has no fixed CUDA harness yet.
 
 ## Core concepts
 

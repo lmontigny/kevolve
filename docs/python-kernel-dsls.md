@@ -1,9 +1,10 @@
-# Python kernel frontends for kevolve
+# RMSNorm in Triton and Helion
 
-**Proposed experiment for later.** Start with a hand-written Triton RMSNorm,
-then express the same operation in Helion targeting Triton. Keep CUDA C++
-as the measured reference. The current CLI supports mock and CUDA evaluation.
-No new runtime dependencies are needed for this plan.
+<a id="delivery-order-and-acceptance-checks"></a>
+
+See [PLAN.md](../PLAN.md#python-kernel-dsls) for the delivery order and
+acceptance checks. These examples illustrate two Python frontends.
+Neither is available in the kevolve CLI.
 
 ## What changes at each level?
 
@@ -73,36 +74,8 @@ Use only the normalized output for parity with kevolve's inference kernel.
 - Keep GPU dependencies in optional worker images. On a Mac test the
   renderers, shape rules, rejected edits, identity and history using mock
   evaluation. Only a physical GPU can supply a hardware score.
-
-## Delivery order and acceptance checks
-
-1. **Triton correctness.** Add a reviewed one-program-per-row kernel and
-   an opt-in evaluator. The current checker expects a six-argument CUDA
-   symbol and 256 threads per block. A JIT kernel may use another ABI or
-   launch geometry. Extract shared cases and reference calculations from
-   the trusted C++ harness into a fixture provider. Test parity with CUDA
-   before accepting a new trusted launch adapter. Run all public and
-   held-out cases, NaN prefill, tail checks and a no-op negative control.
-   Keep the score empty until timing parity is established.
-2. **Triton search on H100.** Start with fixed launch settings, then compare
-   row and streaming variants under the same proposal budget. Use one
-   trusted CUDA-event protocol and stream, preallocated buffers, identical
-   inputs, precision, warm-up, sample counts and a fresh winner repeat.
-   Run the CUDA baseline through the same timing path to check overhead.
-   Exclude JIT from steady-state latency and report cold compilation separately.
-   Count every configuration tried by [Triton autotuning](https://triton-lang.org/main/python-api/generated/triton.autotune.html)
-   or disable it during the comparison.
-3. **Helion parity.** Reuse the trusted fixture and timing path. Supply a
-   fixed [Helion configuration](https://helionlang.com/api/config.html)
-   and disable inner search. Record generated code and reject fallback or
-   unexpected multi-kernel paths from the single-kernel comparison. Then
-   compare Helion's own tuner with kevolve under equal measurement budgets.
-4. **Fusion experiment.** Try residual addition plus RMSNorm. Define a new
-   workload with explicit outputs, including whether the residual must be
-   returned. Time the entire operation for every implementation. Keep it
-   separate from the single-kernel RMSNorm ranking.
-
-A useful result can be a tie. If Helion emits essentially the same Triton
-kernel as the hand-written version, report that finding and the difference
-in compilation cost. Keep invalid, duplicate, compile-only and simulated
-attempts out of hardware rankings.
+- The CUDA checker expects a six-argument symbol and 256 threads per block.
+  A JIT kernel may use another ABI or launch geometry. A trusted launch
+  adapter must preserve the same fixtures, reference and timing protocol.
+  Keep invalid, duplicate, compile-only and simulated attempts out of
+  hardware rankings.

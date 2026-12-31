@@ -8,7 +8,19 @@ import tempfile
 import unittest
 from urllib.parse import urlparse
 
-from scripts.project_status import build, render
+from scripts.project_status import build, read_stages, render
+
+
+EXAMPLE_PLAN = """# Test plan
+
+| Stage | Milestone | State | Goal |
+| --- | --- | --- | --- |
+| 1 | Search | Complete | Generate candidates. |
+| 2 | Compile & verify | In progress | A & B <check> |
+| 3 | Timing | Planned | Compare kernels. |
+
+## Details
+"""
 
 
 class LinkCollector(HTMLParser):
@@ -56,17 +68,16 @@ class WebsiteTests(unittest.TestCase):
         self.assertEqual(dashboard.read_text(), "stale")
         self.assertFalse((self.root / "stale").exists())
 
-    def test_milestone_and_next_step_flow_to_both_outputs(self) -> None:
-        source = self.root / "status.json"
-        data = json.loads(source.read_text())
-        data["milestone"] = 4
-        data["next"] = ["A & B <check>"]
-        source.write_text(json.dumps(data))
+    def test_only_plan_controls_current_focus_and_stages(self) -> None:
+        (self.root / "PLAN.md").write_text(EXAMPLE_PLAN)
         markdown, page = render(self.root)
-        self.assertIn("## Milestone 4 — Compiler feedback", markdown)
-        self.assertIn("A & B <check>", markdown)
-        self.assertIn("A &amp; B &lt;check&gt;", page)
-        self.assertIn("Compiler feedback</h3><span>In progress", page)
+        self.assertEqual(markdown, (self.root / "STATUS.md").read_text())
+        self.assertIn("M2</span>", page)
+        self.assertIn("Search</h3><span>Complete", page)
+        self.assertIn("Compile &amp; verify</h3><span>In progress", page)
+        self.assertIn("Timing</h3><span>Planned", page)
+        self.assertIn("<h2>Compile &amp; verify</h2>", page)
+        self.assertEqual(page.count("A &amp; B &lt;check&gt;"), 2)
         self.assertEqual(page.count('class="active"'), 1)
         self.assertEqual(render(self.root), (markdown, page))
 
@@ -77,12 +88,29 @@ class WebsiteTests(unittest.TestCase):
         parser.feed(self.index.read_text(encoding="utf-8"))
         self.assertIn(f"]({tracker})", dashboard)
         self.assertIn(tracker, parser.references)
+        self.assertIn("](PLAN.md)", dashboard)
+        self.assertIn("https://github.com/lmontigny/kevolve/blob/main/PLAN.md", parser.references)
 
-    def test_plan_and_status_must_agree(self) -> None:
-        plan = self.root / "PLAN.md"
-        plan.write_text(plan.read_text().replace("## Milestone 2", "## Milestone 7"))
-        with self.assertRaisesRegex(ValueError, "milestone numbers"):
-            render(self.root)
+    def test_reject_ambiguous_or_malformed_plans(self) -> None:
+        for plan in (
+            "", EXAMPLE_PLAN * 2,
+            EXAMPLE_PLAN.replace("| 2 |", "| 4 |"),
+            EXAMPLE_PLAN.replace("In progress", "Complete"),
+            EXAMPLE_PLAN.replace("Planned", "In progress"),
+            EXAMPLE_PLAN.replace("Complete", "Planned"),
+            EXAMPLE_PLAN.replace("Compare kernels.", ""),
+            EXAMPLE_PLAN.replace("| 3 |", "\n| 3 |"),
+        ):
+            with self.subTest(plan=plan), self.assertRaisesRegex(ValueError, "PLAN.md"):
+                read_stages(plan)
+
+    def test_status_cannot_duplicate_planning_fields(self) -> None:
+        source = self.root / "status.json"
+        data = json.loads(source.read_text())
+        for field in ("milestone", "roadmap", "next"):
+            source.write_text(json.dumps({**data, field: "duplicate"}))
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "PLAN.md"):
+                render(self.root)
 
     def test_local_assets_exist(self) -> None:
         self.assertEqual({p.name for p in self.site.iterdir()}, {"index.html", "styles.css"})
@@ -103,8 +131,8 @@ class WebsiteTests(unittest.TestCase):
         page = self.index.read_text(encoding="utf-8")
         normalized = " ".join(page.split())
         self.assertIn("RMSNorm: from one thread per row", normalized)
-        self.assertIn("Local search foundation", normalized)
-        self.assertIn("Reproducible benchmarks", normalized)
+        stages = read_stages((self.root / "PLAN.md").read_text())
+        self.assertEqual(page.count('class="roadmap-index"'), len(stages))
         status = json.loads((self.root / "status.json").read_text())
         self.assertIn(status["summary"], normalized)
         self.assertIn("mock_cost_units", normalized)
@@ -115,7 +143,7 @@ class WebsiteTests(unittest.TestCase):
         self.assertIn("docs/modal-h100-b200.md", page)
         self.assertIn("docs/paired-search.md", page)
         self.assertIn("docs/rmsnorm-source-edits.md", page)
-        self.assertIn("docs/python-kernel-dsls.md", page)
+        self.assertIn("PLAN.md#python-kernel-dsls", page)
         self.assertIn("--gpu B200 --iterations 3", normalized)
         self.assertIn("modal run scripts/modal_rmsnorm.py", normalized)
         self.assertNotIn("Measure · planned", normalized)
