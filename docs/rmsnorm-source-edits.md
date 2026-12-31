@@ -20,8 +20,8 @@ The model replaced the per-thread fold just before the warp reduction.
 
 The two pairs can be added independently. Regrouping changes floating-point
 rounding, so correctness must be checked again. The resulting source differs
-from all 32 existing configurations. We have not established which machine
-instructions changed.
+from all 32 existing configurations. The [compiler comparison](#compiler-comparison)
+shows which additions changed.
 
 ## Measurements
 
@@ -51,6 +51,52 @@ workload. It cannot resolve sub-percent performance differences.
   CPU-only preview rejected two unchanged trees and one malformed statement.
   Constraining the response format produced one valid edit and two duplicates
   in a second preview. Neither preview contributed GPU timings.
+
+## Compiler comparison
+
+On 2026-12-31 we recompiled both sources for `sm_90` on CPU-only Modal
+workers. **The edit survived compilation.** Only three `add.f32` lines
+changed in PTX. The original sums four values in sequence. The edited
+version computes two independent pairs, then adds the results.
+
+The native instructions confirm this. Here are the three floating-point
+adds before the first warp shuffle, with addresses from `cuobjdump`.
+The unrelated `UMOV` moves from offset `0990` to `0980`.
+
+| Original | Balanced |
+| --- | --- |
+| `0980 FADD R0, R9, R0` | `0990 FADD R10, R11, R10` |
+| `09a0 FADD R11, R0, R11` | `09a0 FADD R9, R9, R0` |
+| `09b0 FADD R11, R11, R10` | `09b0 FADD R9, R10, R9` |
+
+The original second add reads the first result in `R0`. The balanced
+second add has no such dependency. Both still execute three additions.
+Both compile to **28 registers per thread, 36 bytes of static shared memory
+per block, one barrier resource, a zero-byte stack frame and zero spill
+loads and stores**. The resource summary alone misses the shorter chain.
+These observations cannot establish a latency improvement or explain the
+small difference in the earlier timings.
+
+### Replay the compiler comparison
+
+```sh
+modal run -m scripts.modal_compiler
+```
+
+The [script](../scripts/modal_compiler.py) reconstructs the pair from the
+reviewed template, checks both source IDs, then uses the compile-only CUDA
+evaluator. It runs in `nvidia/cuda:12.8.1-devel-ubuntu22.04` with nvcc
+12.8.93, C++17 and `--gpu-architecture=sm_90`. Both cubin builds add
+`--resource-usage` to the earlier command. The worker disassembles each
+cubin with `cuobjdump --dump-sass` and emits PTX separately with `nvcc --ptx`.
+This consumes Modal CPU credits. It runs no model, GPU kernel or benchmark.
+
+Inspect `.kevolve/modal/compiler-*.json` for the sources, commands, diagnostics,
+PTX, SASS and unified diffs. The replay sources matched the saved H100
+report byte for byte. Two independent compilations produced identical PTX
+and SASS text for each respective source. The raw comparison includes
+register names and instruction encodings, so a textual difference alone
+does not identify a change in dependencies.
 
 ## Limits of the edit
 

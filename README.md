@@ -93,7 +93,11 @@ modal run --detach -m scripts.modal_compare
 The [source-edit experiment](docs/rmsnorm-source-edits.md) starts from
 the four-accumulator XOR kernel. The model writes a per-thread sum. Kevolve
 validates its addition tree and reconstructs just that statement. The
-first H100 edit passed verification and showed no speedup.
+first H100 edit passed verification and showed no speedup. The
+[compiler comparison](docs/rmsnorm-source-edits.md#compiler-comparison)
+shows how the edit shortened the addition chain while using the same
+registers and shared memory. Replay it on a CPU-only Modal worker with
+`modal run -m scripts.modal_compiler`.
 
 With Ollama running locally, preview a proposal with mock scoring on the Mac.
 The history records rejected and duplicate replies. A rejected proposal
