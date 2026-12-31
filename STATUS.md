@@ -5,11 +5,11 @@
 
 Updated 2026-12-31
 
-Qwen wrote a new CUDA reduction expression for RMSNorm. It passed verification on H100. Both measurements showed slightly higher latency than the original, with overlapping sample ranges.
+Qwen’s RMSNorm edit shortened the addition chain in H100 machine code. Both versions use 28 registers per thread and have zero spills. The earlier H100 tests verified the edit and showed no speedup.
 
 ## Blockers and limits
 
-- The source-edit experiment changes a single sum of four accumulators. It does not establish a speedup or a change in machine instructions.
+- The compiler comparison covers one four-accumulator sum. The two H100 timing ranges overlapped on each pass. The CPU replay adds no timing evidence.
 - The paired H100 trial covered four seeds and one FP32 shape. The model chose among 32 configurations and could not rewrite the algorithm.
 - The H100 and B200 comparison covers one shape, reused buffers and three parallel configurations per GPU.
 - Shuffle down and XOR traded first place across runs. Neither consistently won.
@@ -34,6 +34,7 @@ Qwen wrote a new CUDA reduction expression for RMSNorm. It passed verification o
 - Compared Qwen2.5-Coder 1.5B with seeded selection on H100. All 40 search evaluations and 16 fresh confirmations passed the fixed checker.
 - Verified one model-written addition tree on H100. Recorded two duplicate proposals and repeated both kernels in reverse order.
 - CUDA compilation records per-kernel ptxas resources and supplies a summary to model prompts. The optional --artifacts flag saves compiler logs and PTX (PR #29).
+- Recompiled the original and balanced reductions twice for sm_90 with nvcc 12.8.93 on CPU. PTX and SASS show the changed addition order. Both use 36 bytes of static shared memory per block and a zero-byte stack frame.
 
 ## Validation
 
@@ -44,6 +45,7 @@ Qwen wrote a new CUDA reduction expression for RMSNorm. It passed verification o
 - **H100 source edits** — 1 verified, 2 duplicates
 - **CUDA compiler** — nvcc in Linux CI
 - **ptxas parser** — Fixtures from CUDA 11.8, 12.4, 12.8 and 13.0
+- **sm_90 compiler replay** — PTX and SASS reproduced twice on CPU
 - **CPU reference** — Tested
 - **Simulated cubins** — 32/32 on Ada and B300
 - **Simulated Rubin** — 32/32 via PTX
