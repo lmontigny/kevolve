@@ -11,7 +11,7 @@ can repeatedly beat a strong baseline under a fixed evaluation budget.
 | 1 | Evolutionary search | Complete | Run deterministic mock searches on a Mac, retain up to five successful candidates and record every attempt. |
 | 2 | CUDA execution and verification | Complete | Compile with nvcc, check RMSNorm against a fixed CPU reference and rank correct kernels by CUDA-event time. |
 | 3 | LLM-generated kernel modifications | Complete | Compare model-guided and seeded search, then verify a model-written CUDA expression on H100. |
-| 4 | Compiler feedback | In progress | Capture PTX, registers, shared memory and spills for each candidate. Compare the original and edited RMSNorm reductions (#18). |
+| 4 | Compiler feedback | In progress | Compare the compiler output for the original and model-written RMSNorm reductions. Test whether compiler feedback improves search. |
 | 5 | Hardware-aware optimization | Planned | Make benchmarks reproducible across shapes and devices, then use profiling to guide changes to memory access and reductions. |
 | 6 | Algorithmic exploration | Planned | Compare algorithms, fusion and Python kernel frontends against strong CUDA baselines under equal budgets. |
 | 7 | Autonomous kernel discovery | Planned | Give the agent a kernel, a target GPU and a budget. Have it choose what to try and produce a reproducible explanation of the result. |
@@ -24,14 +24,17 @@ passed verification, but its two measurements were slightly slower and the
 sample ranges overlapped. We know the source changed. We don't yet know
 whether the compiler emitted different instructions.
 
-1. **Inspect the two kernels** in [#18](https://github.com/lmontigny/kevolve/issues/18).
-   Save raw PTX and compiler diagnostics by source ID and architecture. Parse
-   register count, static and dynamic shared memory, stack usage and spill
-   loads and stores. Preserve missing values as unknown. Compare native
-   instructions when PTX alone cannot explain a result.
-2. **Test whether the feedback helps.** Give the model a compact compiler
-   summary without revealing the harness or held-out inputs. Compare against
-   seeded and timing-only search on the same GPU, shapes and proposal budget.
+[PR #29](https://github.com/lmontigny/kevolve/pull/29) completed
+[#18](https://github.com/lmontigny/kevolve/issues/18). CUDA runs now record
+per-kernel resource usage and include a compact summary in model prompts.
+The `--artifacts` option saves compiler logs and PTX by source ID and architecture.
+
+1. **Compare the two reductions.** Recompile both for H100 (`sm_90`) with
+   the same toolkit and flags. Compare PTX instruction order, registers,
+   shared memory, stack usage and spills. Inspect native instructions when
+   PTX alone is inconclusive. Record identical output as a valid result.
+2. **Test whether the feedback helps.** Compare compiler-informed proposals
+   against seeded and timing-only search on the same GPU, shapes and budget.
    Repeat the winners on fresh runs. Report ties, regressions and failures.
 3. **Broaden CUDA edits.** Go beyond a four-term sum. Try vectorized loads
    and stores with safe tails, different thread layouts, warp reductions
