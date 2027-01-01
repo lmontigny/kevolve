@@ -127,18 +127,57 @@ Compare the three policies within each experiment. A gain over the common
 starting kernel can come from the template itself, even when seeded search
 finds the same implementation.
 
+## Balanced proposal order
+
+The measurements above used the original parent-distance ordering.
+New comparisons shuffle the eligible configurations once per seed. The
+seeded policy takes the first remaining entry. Both model policies see the
+same list and can select any index. Each policy removes only its own tried
+entries. Changing parents leaves the relative order of the rest intact.
+The common starting kernel, four-proposal budget and policy rotation stay
+the same.
+
+The [ordering function](../src/kevolve/comparison.py) uses a deterministic
+hash of the tuning constants and seed cycle to assign first positions
+without replacement. A full cycle spans 31 seeds for block and 32 for
+vector because the common start belongs only to the block space. The
+remaining positions use a separate ordering keyed by the individual seed.
+Only the first position is balanced across a full cycle.
+
+Inspect the initial positions offline from the repository root.
+
+```sh
+PYTHONPATH=src python3 - <<'PY'
+from kevolve.comparison import balanced_order
+from kevolve.rmsnorm import DEFAULT
+
+for seed in range(6):
+    order = balanced_order(seed, vectorized=True)
+    print(seed, order[0].label(), "vector default rank", order.index(DEFAULT) + 1)
+PY
+```
+
+In seeds 0–5, the vector default ranks 27, 1, 9, 15, 24 and 11. These
+are list positions before selection. They provide no new latency evidence.
+Version 3 comparison reports record the complete eligible source IDs in
+`candidate_order` for each seed. The separate `order` field records the
+execution order of the policies. Use the saved prompts and selected indices
+to reconstruct each model's choices.
+
 ## Reproduce
 
 After configuring Modal, run the preflight on CPU. Each of the next two
 commands allocates one billable H100, with a 720-second worker timeout and
 no automatic retries. Ollama runs on the worker CPU at temperature zero.
 The [runner](../scripts/modal_compare.py) checks the pinned model digest
-and that the model uses zero GPU memory.
+and that the model uses zero GPU memory. These commands retain the original
+order for the published measurements. Omit `--legacy-order` to run a new
+comparison with balanced first positions.
 
 ```sh
 modal run -m scripts.modal_compare --prepare-only
-modal run --detach -m scripts.modal_compare --three-way
-modal run --detach -m scripts.modal_compare --three-way --vectorized
+modal run --detach -m scripts.modal_compare --three-way --legacy-order
+modal run --detach -m scripts.modal_compare --three-way --vectorized --legacy-order
 ```
 
 To time just the seeded winner on an H100 with CUDA installed, run

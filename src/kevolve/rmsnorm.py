@@ -65,14 +65,21 @@ class RmsnormGenerator:
         selector: Callable[[str, int], int] | None = None,
         include_compiler: bool = True,
         vectorized: bool = False,
+        proposal_order: tuple[Tuning, ...] | None = None,
     ) -> None:
         if template.count(DEFAULT.constants()) != 1:
             raise ValueError("expected one RMSNorm tuning block in the template")
+        if proposal_order is not None and (
+            len(set(proposal_order)) != len(proposal_order)
+            or not set(proposal_order).issubset(TUNINGS)
+        ):
+            raise ValueError("proposal order requires distinct supported tunings")
         self.template = template
         self.seed = seed
         self.selector = selector
         self.include_compiler = include_compiler
         self.vectorized = vectorized
+        self.proposal_order = proposal_order
         self._tried: dict[str, Tuning] = {}
 
     def tuning_for(self, candidate_id: str) -> Tuning | None:
@@ -99,7 +106,12 @@ class RmsnormGenerator:
             key = f"{self.seed}:{parent.candidate_id}:{tuning}"
             return distance, sha256(key.encode()).digest()
 
-        choices = sorted(set(TUNINGS) - set(self._tried.values()), key=priority)
+        tried = set(self._tried.values())
+        if self.proposal_order is None:
+            choices = sorted(set(TUNINGS) - tried, key=priority)
+        else:
+            # A comparison fixes the relative order even when policies choose different parents.
+            choices = [t for t in self.proposal_order if t not in tried]
         if not choices:
             raise ValueError("RMSNorm search space exhausted")
         index = 0

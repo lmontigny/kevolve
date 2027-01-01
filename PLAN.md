@@ -50,9 +50,10 @@ compilation costs separate from steady-state kernel latency.
   Compare rankings with [H100 and B200](docs/modal-h100-b200.md) and report
   additional shapes separately. Include the vector winner `16cbe20ee5a34b63`
   and block baseline `3579dad74c53b3ed` in the comparison.
-- **Search controls.** Randomize the first configuration across seeds with
-  the same candidate order for all policies. Compare against conventional
-  tuning and isolate vectorization, input reuse and shuffle direction.
+- **Search controls.** [Balanced proposal order](docs/feedback-search.md#balanced-proposal-order)
+  is verified offline. Repeat the three-way study on hardware with the shared
+  order. Compare against conventional tuning and isolate vectorization,
+  input reuse and shuffle direction.
 - **Profiling.** Use hardware counters such as those from Nsight Compute
   to test specific hypotheses about memory traffic, occupancy and stalls.
   Confirm each improvement with the fixed timing protocol. Mock scores,

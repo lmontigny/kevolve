@@ -3,13 +3,13 @@
 
 [Project plan and next steps](PLAN.md) · [Issues and PRs](https://github.com/lmontigny/kevolve/issues/15)
 
-Updated 2026-12-31
+Updated 2027-01-01
 
 On H100, the vector RMSNorm kernel cut median latency from 10.293 to 9.685 µs across six seeded repeats. Qwen also found that kernel. Compiler feedback showed no clear search advantage.
 
 ## Blockers and limits
 
-- The vector result covers FP32 at 1,024 × 4,096 on one H100. Seeded search tried the winning vector configuration first on every seed.
+- The H100 result covers one FP32 shape and the original ordering, which tried the winning vector kernel first on every seed. The balanced order has only been tested offline.
 - The compiler comparison covers one four-accumulator sum. The two H100 timing ranges overlapped on each pass. The CPU replay adds no timing evidence.
 - The paired H100 trial covered four seeds and one FP32 shape. The model chose among 32 configurations and could not rewrite the algorithm.
 - The H100 and B200 comparison covers one shape, reused buffers and three parallel configurations per GPU.
@@ -39,10 +39,12 @@ On H100, the vector RMSNorm kernel cut median latency from 10.293 to 9.685 µs a
 - Simulated all 32 vector and 32 block RMSNorm configurations on Ada and B300 cubins and Rubin PTX. The fixed checker accepted all 64 on each profile.
 - Completed six three-way H100 trials on the block kernel. Qwen chose the same source with and without compiler feedback at 21 of 24 proposal positions. All 90 search evaluations and 36 fresh measurements passed verification.
 - Compared the three policies with vectorized RMSNorm proposals on H100. All 90 search evaluations and 36 fresh measurements passed verification. The default vector kernel beat the block baseline on all six seeded repeats.
+- Verified shared candidate ordering offline for both search spaces. Replayed 176 historical proposals and all 96 saved model prompts with the original ordering.
 
 ## Validation
 
 - **Mock search** — Tested
+- **Proposal order** — 6 distinct first choices per space, offline
 - **CUDA mutations** — 32 block and 32 vector configurations
 - **Ollama selector** — Qwen2.5-Coder 1.5B on CPU
 - **Paired H100 search** — 4/4 identical winners

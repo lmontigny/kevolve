@@ -80,7 +80,9 @@ history.
 
 The [paired H100 experiment](docs/paired-search.md) gives the seeded policy
 and Qwen2.5-Coder the same parallel starting kernel and four proposals per
-seed. Its optional Modal image downloads the pinned model and runs Ollama
+seed. New comparisons use a [shared seeded order](docs/feedback-search.md#balanced-proposal-order)
+with distinct first choices across the study seeds. Use `--legacy-order` to
+replay the original ordering. The Modal image downloads the pinned model and runs Ollama
 on the worker CPU. The second command uses one billable H100.
 
 ```sh
