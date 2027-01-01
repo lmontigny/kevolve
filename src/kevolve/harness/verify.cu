@@ -51,9 +51,21 @@ bool parse_seed(const char* text, std::uint64_t* seed) {
   return true;
 }
 
-// One fixed comparison workload for every candidate, independent of the seed
-// used for held-out tests. Each sample is the mean time per launch in ms.
-constexpr rmsnorm::Case timing_case{1024, 4096, 1e-5f, 1.f, 0x726d736e6f726dULL};
+// Only the trusted host chooses a timed case. The data seed is independent
+// of candidate source and of the held-out correctness seed.
+constexpr rmsnorm::Case timing_cases[] = {
+    {1024, 4096, 1e-5f, 1.f, 0x726d736e6f726dULL},
+    {2048, 2048, 1e-5f, 1.f, 0x726d736e6f726dULL},
+    {1024, 4095, 1e-5f, 1.f, 0x726d736e6f726dULL},
+};
+
+const rmsnorm::Case* benchmark_case(const char* flag) {
+  if (std::strcmp(flag, "--benchmark") == 0) return &timing_cases[0];
+  if (std::strcmp(flag, "--benchmark-2048x2048") == 0) return &timing_cases[1];
+  if (std::strcmp(flag, "--benchmark-1024x4095") == 0) return &timing_cases[2];
+  return nullptr;
+}
+
 constexpr int launches = 10;
 struct Timing {
   int warmups = 0;
@@ -129,12 +141,11 @@ bool verify(CUfunction kernel, rmsnorm::Case c, const char* label,
 
 }  // namespace
 
-// Usage: verify [held-out-seed [--benchmark]].
 int main(int argc, char** argv) {
   std::uint64_t seed = rmsnorm::default_held_out_seed;
-  const bool benchmark = argc == 3 && std::strcmp(argv[2], "--benchmark") == 0;
+  const auto* benchmark = argc == 3 ? benchmark_case(argv[2]) : nullptr;
   if ((argc > 2 && !benchmark) || (argc >= 2 && !parse_seed(argv[1], &seed))) {
-    std::fprintf(stderr, "Usage: verify [held-out-seed [--benchmark]]\n");
+    std::fprintf(stderr, "Usage: verify [held-out-seed [--benchmark|--benchmark-2048x2048|--benchmark-1024x4095]]\n");
     return 1;
   }
   if (benchmark && std::getenv("VGPU_GPU")) {
@@ -169,7 +180,7 @@ int main(int argc, char** argv) {
     CUDA(cuDeviceGetAttribute(&major, CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MAJOR, device));
     CUDA(cuDeviceGetAttribute(&minor, CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MINOR, device));
     CUDA(cuDriverGetVersion(&driver));
-    passed = verify(kernel, timing_case, "benchmark", &timing);
+    passed = verify(kernel, *benchmark, "benchmark", &timing);
   }
   CUDA(cuModuleUnload(module));
   CUDA(cuCtxSetCurrent(nullptr));
@@ -182,7 +193,7 @@ int main(int argc, char** argv) {
                 "\"launches_per_sample\":%d,"
                 "\"architecture\":\"sm_%d%d\",\"driver_api\":%d,\"cuda_headers\":%d,"
                 "\"samples_ms\":[",
-                timing_case.rows, timing_case.width, timing.warmups, timing.warmup_ms,
+                benchmark->rows, benchmark->width, timing.warmups, timing.warmup_ms,
                 launches, major, minor,
                 driver, CUDA_VERSION);
     for (size_t i = 0; i < timing.samples.size(); ++i)

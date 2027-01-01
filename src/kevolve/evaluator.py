@@ -13,7 +13,7 @@ import time
 from collections.abc import Callable, Sequence
 from typing import Protocol
 
-from kevolve.benchmark import parse_rmsnorm_timing
+from kevolve.benchmark import DEFAULT_SHAPE, benchmark_flag, parse_rmsnorm_timing
 from kevolve.environment import ProbeResult, file_digests, run_probe
 from kevolve.models import Candidate, EvaluationResult, EvaluationStatus, JsonValue
 from kevolve.ptxas import parse_resource_usage
@@ -100,6 +100,7 @@ class CudaEvaluator:
         architecture: str = "sm_89",
         verify_rmsnorm: bool = False,
         benchmark_rmsnorm: bool = False,
+        benchmark_shape: tuple[int, int] = DEFAULT_SHAPE,
         seed: int = 0,
         timeout_seconds: float = 60.0,
         nvcc: str | Path | None = None,
@@ -113,6 +114,10 @@ class CudaEvaluator:
             raise ValueError("CUDA compilation timeout must be positive and finite")
         self._architecture = architecture
         self._verify_rmsnorm = verify_rmsnorm or benchmark_rmsnorm
+        if not benchmark_rmsnorm and benchmark_shape != DEFAULT_SHAPE:
+            raise ValueError("benchmark_shape requires benchmark_rmsnorm")
+        self._benchmark_flag = benchmark_flag(benchmark_shape) if benchmark_rmsnorm else None
+        self._benchmark_shape = benchmark_shape
         self._benchmark_rmsnorm = benchmark_rmsnorm
         self._seed = seed
         self.metric = "rmsnorm_correctness" if verify_rmsnorm else "compilation_only"
@@ -143,6 +148,8 @@ class CudaEvaluator:
                 ["nvidia-smi", f"--query-gpu={_GPU_QUERY}", "--format=csv,noheader"]
             ),
         }
+        if self._benchmark_rmsnorm:
+            description["benchmark_shape"] = list(self._benchmark_shape)
         if self._verify_rmsnorm:
             description["harness_sha256"] = file_digests(
                 {name: _HARNESS / name for name in ("rmsnorm.hpp", "verify.cu")}
@@ -308,8 +315,8 @@ class CudaEvaluator:
             feedback["correctness"] = "error"
             feedback["held_out_seed"] = str(held_out_seed)
             command = ["./verify", str(held_out_seed)]
-            if self._benchmark_rmsnorm:
-                command.append("--benchmark")
+            if self._benchmark_flag:
+                command.append(self._benchmark_flag)
             result = self._run(command, directory)
             feedback[stage] = self._diagnostics(result)
         except subprocess.TimeoutExpired as exc:
@@ -328,7 +335,9 @@ class CudaEvaluator:
             return EvaluationStatus.INCORRECT
         if result.returncode == 0 and self._benchmark_rmsnorm:
             try:
-                feedback["timing"] = parse_rmsnorm_timing(result.stdout, self._architecture)
+                feedback["timing"] = parse_rmsnorm_timing(
+                    result.stdout, self._architecture, self._benchmark_shape,
+                )
             except (ValueError, OverflowError) as exc:
                 feedback["benchmark"] = "error"
                 feedback["timing_error"] = str(exc)

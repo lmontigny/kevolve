@@ -5,14 +5,14 @@
 
 Updated 2027-01-01
 
-On H100, the vector RMSNorm kernel cut median latency from 10.293 to 9.685 µs across six seeded repeats. Qwen also found that kernel. Compiler feedback showed no clear search advantage.
+The vector RMSNorm kernel beat the block kernel on H100 and lost on B200 at 1,024 × 4,096. At 2,048 × 2,048 it won on both GPUs. At width 4,095 it lost on both.
 
 ## Blockers and limits
 
-- The H100 result covers one FP32 shape and the original ordering, which tried the winning vector kernel first on every seed. The balanced order has only been tested offline.
+- Each shape comparison used six pairs on one worker per GPU. Clocks were unlocked. We have no matched external library baseline.
+- The balanced search covers six seeds at 1,024 × 4,096. Only the frozen block and vector sources were compared at the other two shapes.
 - The compiler comparison covers one four-accumulator sum. The two H100 timing ranges overlapped on each pass. The CPU replay adds no timing evidence.
 - The paired H100 trial covered four seeds and one FP32 shape. The model chose among 32 configurations and could not rewrite the algorithm.
-- The H100 and B200 comparison covers one shape, reused buffers and three parallel configurations per GPU.
 - Shuffle down and XOR traded first place across runs. Neither consistently won.
 - Rubin cubins trigger invalid reads in PantheonSim 0.2.3. Only the PTX path passed on that profile.
 
@@ -40,11 +40,13 @@ On H100, the vector RMSNorm kernel cut median latency from 10.293 to 9.685 µs a
 - Completed six three-way H100 trials on the block kernel. Qwen chose the same source with and without compiler feedback at 21 of 24 proposal positions. All 90 search evaluations and 36 fresh measurements passed verification.
 - Compared the three policies with vectorized RMSNorm proposals on H100. All 90 search evaluations and 36 fresh measurements passed verification. The default vector kernel beat the block baseline on all six seeded repeats.
 - Verified shared candidate ordering offline for both search spaces. Replayed 176 historical proposals and all 96 saved model prompts with the original ordering.
+- Measured the original block and vector sources on three FP32 shapes on H100 and B200. All 72 fresh timings passed verification and all six no-op controls failed without a score.
+- Balanced search on H100 and B200 passed 180 evaluations and 72 fresh confirmations. All 18 B200 trials kept the starting block kernel. Neither GPU showed a clear model advantage.
 
 ## Validation
 
 - **Mock search** — Tested
-- **Proposal order** — 6 distinct first choices per space, offline
+- **Proposal order** — 6 shared vector orders on H100 and B200
 - **CUDA mutations** — 32 block and 32 vector configurations
 - **Ollama selector** — Qwen2.5-Coder 1.5B on CPU
 - **Paired H100 search** — 4/4 identical winners
@@ -56,10 +58,11 @@ On H100, the vector RMSNorm kernel cut median latency from 10.293 to 9.685 µs a
 - **Simulated cubins** — 64/64 on Ada and B300
 - **Simulated Rubin** — 64/64 via PTX
 - **Tesla T4** — 32 block + baseline
-- **H100 · sm_90** — 252 verified timings in two three-way experiments
-- **B200 · sm_100** — 3/3 + baseline
+- **H100 · sm_90** — 126 balanced search timings + 36 fixed-source timings
+- **B200 · sm_100** — 126 balanced search timings + 36 fixed-source timings
 - **CUDA events** — 11 batches of 10
 - **RTX 4070 Super** — Pending
 - **Run environment** — Recorded (history v2)
+- **Fixed RMSNorm pair** — 6 pairs × 3 shapes × 2 GPUs
 
 [Latest CI on main](https://github.com/lmontigny/kevolve/actions/workflows/ci.yml?query=branch%3Amain) · [GPU smoke check](kernels/rmsnorm/harness/README.md)

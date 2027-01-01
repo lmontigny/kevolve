@@ -1,4 +1,4 @@
-"""Optional H100 search experiment. Add --three-way to isolate compiler feedback."""
+"""Optional H100 or B200 search experiment. Add --three-way to isolate compiler feedback."""
 
 from contextlib import contextmanager
 import json
@@ -81,16 +81,17 @@ def preflight() -> dict:
 
 
 @app.function(image=image, gpu=TARGETS["H100"][0], cpu=4, memory=8192,
-              timeout=720, retries=0, max_containers=1, block_network=True,
+              timeout=900, retries=0, max_containers=1, block_network=True,
               restrict_modal_access=True, single_use_containers=True)
 def experiment(
     three_way: bool = False, vectorized: bool = False, legacy_order: bool = False,
+    gpu: str = "H100",
 ) -> dict:
     sys.path.insert(0, "/work/src")
     from kevolve.comparison import compare
     from kevolve.ollama import OllamaSelector
 
-    result = gpu_environment("H100")
+    result = gpu_environment(gpu)
     with tempfile.TemporaryDirectory() as tmp, cpu_model() as metadata:
         result["selector"] = metadata
         result["comparison"] = compare(
@@ -102,14 +103,20 @@ def experiment(
 
 @app.local_entrypoint()
 def main(prepare_only: bool = False, resume: str = "", three_way: bool = False,
-         vectorized: bool = False, legacy_order: bool = False) -> None:
+         vectorized: bool = False, legacy_order: bool = False, gpu: str = "H100") -> None:
+    gpu = gpu.upper()
+    if gpu not in ("H100", "B200"):
+        raise ValueError("gpu must be H100 or B200")
     if prepare_only and resume:
         raise ValueError("use either --prepare-only or --resume")
     if prepare_only:
         print(preflight.remote())
         return
-    call = (modal.FunctionCall.from_id(resume) if resume
-            else experiment.spawn(three_way, vectorized, legacy_order))
+    if resume:
+        call = modal.FunctionCall.from_id(resume)
+    else:
+        worker = experiment.with_options(gpu=TARGETS[gpu][0])
+        call = worker.spawn(three_way, vectorized, legacy_order, gpu)
     print(f"Retrieve this run with --resume {call.object_id}", flush=True)
     result = call.get()
     if result.get("selector", {}).get("digest") != DIGEST or "comparison" not in result:

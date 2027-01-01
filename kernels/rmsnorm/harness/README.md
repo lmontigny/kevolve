@@ -68,8 +68,12 @@ harness source.
 `--benchmark-rmsnorm` enables verification and a fixed FP32 timing case.
 It runs only after the five public and four held-out cases pass. The checker
 uses 1,024 rows of width 4,096 with epsilon 1e-5 and reproducible random data.
-It verifies this larger shape against the same CPU reference before warm-up
-and checks the final timed output again.
+The [transfer experiment](../../../docs/rmsnorm-transfer.md) also uses two
+fixed cases, 2,048 × 2,048 and 1,024 × 4,095. Only the trusted evaluator
+selects a case. Candidate code has no access to the checker command.
+The checker verifies the selected case against the same CPU reference before
+warm-up and checks the final timed output again. The evaluator rejects
+a timing report for any other shape.
 
 Warm-up uses batches of ten launches until CUDA events report at least
 500 ms. A cap of 100,000 warm-up launches prevents an infinite loop. A run

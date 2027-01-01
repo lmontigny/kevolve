@@ -67,7 +67,10 @@ It has no fixed CUDA harness yet.
 
 Hardware runs rank only candidates that pass verification and return a valid
 CUDA-event sample set. The score is median milliseconds per launch at one
-fixed shape. Keep separate histories for different devices. Compile-only,
+fixed shape. The trusted evaluator selects from three
+[fixed cases](kernels/rmsnorm/harness/README.md#hardware-timing) and checks
+the timing receipt against that selection. The CLI keeps the original
+1,024 × 4,096 case. Compare each device and shape separately. Compile-only,
 verification-only and simulation results supply no hardware fitness score.
 The optional Modal runner invokes the same CUDA evaluator on a T4, H100 or B200.
 It is outside the Python package and requires explicit invocation.

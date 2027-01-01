@@ -97,7 +97,7 @@ outside the repository.
 Run from the repository root with the optional Modal CLI configured.
 The first command builds the image and checks the model on CPU. The second
 uses one billable H100 with no automatic retries. The current worker limit
-is 720 seconds to accommodate the [three-way comparison](feedback-search.md).
+is 900 seconds to accommodate the [three-way comparison](feedback-search.md).
 The original run had a 360-second limit.
 The [Modal runner](../scripts/modal_compare.py) checks the Ollama archive
 and model manifest digests before benchmarking. The replay flag restores
