@@ -119,18 +119,18 @@ def optimize(args: argparse.Namespace) -> int:
     generator: MutationGenerator
     gate = None
     if args.generator in ("rmsnorm", "rmsnorm-edit"):
-        if workload.name != "rmsnorm" or args.variant not in (None, "block"):
+        if workload.name != "rmsnorm" or args.variant not in (None, "block", "vector"):
             raise ValueError("the RMSNorm generators require the rmsnorm workload and a known variant")
         if args.generator == "rmsnorm-edit":
             generator = RmsnormEditGenerator(initial.source, OllamaEditor(args.ollama_model))
             initial = Candidate.from_source(generator.baseline)
         else:
-            template = (workload / "variants" / "block.cu").read_text(encoding="utf-8")
+            template = (workload / "variants" / f"{args.variant or 'block'}.cu").read_text(encoding="utf-8")
             limit = len(TUNINGS) - int(initial.source == template)
             if args.iterations > limit:
                 raise ValueError(f"at most {limit} RMSNorm mutations available from this seed")
             generator = RmsnormGenerator(
-                template, seed=args.seed,
+                template, seed=args.seed, vectorized=args.variant == "vector",
                 selector=OllamaSelector(args.ollama_model) if args.ollama_model else None,
             )
         if args.backend == "cuda" and not args.benchmark_rmsnorm:

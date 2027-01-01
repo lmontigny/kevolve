@@ -58,6 +58,16 @@ class MutationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             RmsnormGenerator("unexpected template")
 
+    def test_vector_search_exhausts_only_reviewed_variants(self):
+        code, history = self.run_cli("--variant", "vector", "--iterations", "31")
+        self.assertEqual(code, 0)
+        template = (WORKLOAD / "variants/vector.cu").read_text()
+        self.assertEqual(
+            {item["candidate"]["source"] for item in history["attempts"]},
+            {template.replace(DEFAULT.constants(), tuning.constants()) for tuning in TUNINGS},
+        )
+        self.assertTrue(all(a["evaluation"]["is_mock"] for a in history["attempts"]))
+
     def test_cuda_compilation_advances_without_creating_scores(self):
         success = subprocess.CompletedProcess([], 0, "", "")
         with (
@@ -128,6 +138,18 @@ class MutationTests(unittest.TestCase):
         self.assertIn('"failed_tuning": {', select.call_args_list[2].args[0])
         self.assertIn("mutation_error", select.call_args_list[3].args[0])
         self.assertIn("timeout", attempts[3]["error"])
+
+    def test_timing_only_excludes_parent_and_failed_compiler_diagnostics(self):
+        select = Mock(return_value=0)
+        generator = RmsnormGenerator(BLOCK, selector=select, include_compiler=False)
+        diagnostic = {"compilation": "nvcc_failed", "stderr": "raw error",
+                      "resources": {"kernels": {"rmsnorm_candidate": {"registers": 28}}}}
+        generator.generate(SERIAL, iteration=1, feedback={
+            **diagnostic, "last_diagnostics": diagnostic,
+        })
+        prompt = select.call_args.args[0]
+        self.assertNotIn("raw error", prompt)
+        self.assertNotIn("registers=", prompt)
 
     def test_held_out_diagnostics_stay_local(self):
         select = Mock(return_value=0)

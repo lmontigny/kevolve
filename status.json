@@ -1,7 +1,7 @@
 {
   "version": 2,
   "updated": "2026-12-31",
-  "summary": "Qwen’s RMSNorm edit shortened the addition chain in H100 machine code. Both versions use 28 registers per thread and have zero spills. The earlier H100 tests verified the edit and showed no speedup.",
+  "summary": "On H100, the vector RMSNorm kernel cut median latency from 10.293 to 9.685 µs across six seeded repeats. Qwen also found that kernel. Compiler feedback showed no clear search advantage.",
   "completed": [
     "Deterministic mock evaluator, population selection and versioned experiment history.",
     "RMSNorm baseline and experimental MHA, GQA and MQA attention kernels.",
@@ -20,9 +20,13 @@
     "Compared Qwen2.5-Coder 1.5B with seeded selection on H100. All 40 search evaluations and 16 fresh confirmations passed the fixed checker.",
     "Verified one model-written addition tree on H100. Recorded two duplicate proposals and repeated both kernels in reverse order.",
     "CUDA compilation records per-kernel ptxas resources and supplies a summary to model prompts. The optional --artifacts flag saves compiler logs and PTX (PR #29).",
-    "Recompiled the original and balanced reductions twice for sm_90 with nvcc 12.8.93 on CPU. PTX and SASS show the changed addition order. Both use 36 bytes of static shared memory per block and a zero-byte stack frame."
+    "Recompiled the original and balanced reductions twice for sm_90 with nvcc 12.8.93 on CPU. PTX and SASS show the changed addition order. Both use 36 bytes of static shared memory per block and a zero-byte stack frame.",
+    "Simulated all 32 vector and 32 block RMSNorm configurations on Ada and B300 cubins and Rubin PTX. The fixed checker accepted all 64 on each profile.",
+    "Completed six three-way H100 trials on the block kernel. Qwen chose the same source with and without compiler feedback at 21 of 24 proposal positions. All 90 search evaluations and 36 fresh measurements passed verification.",
+    "Compared the three policies with vectorized RMSNorm proposals on H100. All 90 search evaluations and 36 fresh measurements passed verification. The default vector kernel beat the block baseline on all six seeded repeats."
   ],
   "blockers": [
+    "The vector result covers FP32 at 1,024 × 4,096 on one H100. Seeded search tried the winning vector configuration first on every seed.",
     "The compiler comparison covers one four-accumulator sum. The two H100 timing ranges overlapped on each pass. The CPU replay adds no timing evidence.",
     "The paired H100 trial covered four seeds and one FP32 shape. The model chose among 32 configurations and could not rewrite the algorithm.",
     "The H100 and B200 comparison covers one shape, reused buffers and three parallel configurations per GPU.",
@@ -31,18 +35,18 @@
   ],
   "validation": {
     "Mock search": "Tested",
-    "CUDA mutations": "32 configurations",
-    "Ollama selector": "16/16 choices on CPU",
+    "CUDA mutations": "32 block and 32 vector configurations",
+    "Ollama selector": "Qwen2.5-Coder 1.5B on CPU",
     "Paired H100 search": "4/4 identical winners",
     "H100 source edits": "1 verified, 2 duplicates",
     "CUDA compiler": "nvcc in Linux CI",
     "ptxas parser": "Fixtures from CUDA 11.8, 12.4, 12.8 and 13.0",
     "sm_90 compiler replay": "PTX and SASS reproduced twice on CPU",
     "CPU reference": "Tested",
-    "Simulated cubins": "32/32 on Ada and B300",
-    "Simulated Rubin": "32/32 via PTX",
-    "Tesla T4": "32/32 + baseline",
-    "H100 · sm_90": "3/3 + baseline",
+    "Simulated cubins": "64/64 on Ada and B300",
+    "Simulated Rubin": "64/64 via PTX",
+    "Tesla T4": "32 block + baseline",
+    "H100 · sm_90": "252 verified timings in two three-way experiments",
     "B200 · sm_100": "3/3 + baseline",
     "CUDA events": "11 batches of 10",
     "RTX 4070 Super": "Pending",

@@ -38,6 +38,7 @@ def with_sources(image: modal.Image) -> modal.Image:
         Path("src/kevolve/harness/rmsnorm.hpp"),
         Path("kernels/rmsnorm/candidate.cu"),
         Path("kernels/rmsnorm/variants/block.cu"),
+        Path("kernels/rmsnorm/variants/vector.cu"),
         Path("tests/fixtures/rmsnorm_noop.cu"),
     ):
         image = image.add_local_file(root / relative, remote_path=f"/work/{relative}")

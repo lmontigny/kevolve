@@ -15,6 +15,7 @@ on:
       - .github/scripts/install-cuda.sh
       - .github/scripts/simulate-rmsnorm.sh
       - kernels/rmsnorm/variants/block.cu
+      - kernels/rmsnorm/variants/vector.cu
       - kernels/rmsnorm/candidate.cu
       - src/kevolve/*.py
       - src/kevolve/harness/**

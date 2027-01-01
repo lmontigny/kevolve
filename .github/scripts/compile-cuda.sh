@@ -38,6 +38,7 @@ compile_kernel() {
 
 compile_kernel rmsnorm
 compile_kernel rmsnorm block
+compile_kernel rmsnorm vector
 grep -Fq 'shfl.sync.down' "$output/rmsnorm-block.ptx"
 compile_kernel attention
 

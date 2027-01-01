@@ -11,8 +11,8 @@ can repeatedly beat a strong baseline under a fixed evaluation budget.
 | 1 | Evolutionary search | Complete | Run deterministic mock searches on a Mac, retain up to five successful candidates and record every attempt. |
 | 2 | CUDA execution and verification | Complete | Compile with nvcc, check RMSNorm against a fixed CPU reference and rank correct kernels by CUDA-event time. |
 | 3 | LLM-generated kernel modifications | Complete | Compare model-guided and seeded search, then verify a model-written CUDA expression on H100. |
-| 4 | Compiler feedback | In progress | Test whether compiler feedback improves RMSNorm search against timing-only and seeded search under equal budgets. |
-| 5 | Hardware-aware optimization | Planned | Make benchmarks reproducible across shapes and devices, then use profiling to guide changes to memory access and reductions. |
+| 4 | Compiler feedback | Complete | Compare seeded, timing-only and compiler-guided RMSNorm search under equal budgets on block and vector kernels. |
+| 5 | Hardware-aware optimization | In progress | Recheck the vector kernel across shapes and devices, control for proposal order and profile memory traffic and reductions. |
 | 6 | Algorithmic exploration | Planned | Compare algorithms, fusion and Python kernel frontends against strong CUDA baselines under equal budgets. |
 | 7 | Autonomous kernel discovery | Planned | Give the agent a kernel, a target GPU and a budget. Have it choose what to try and produce a reproducible explanation of the result. |
 
@@ -31,12 +31,11 @@ alone cannot distinguish these two kernels.
 per-kernel resource usage and include a compact summary in model prompts.
 The `--artifacts` option saves compiler logs and PTX by source ID and architecture.
 
-1. **Test whether the feedback helps.** Compare compiler-informed proposals
-   against seeded and timing-only search on the same GPU, shapes and budget.
-   Repeat the winners on fresh runs. Report ties, regressions and failures.
-2. **Broaden CUDA edits.** Go beyond a four-term sum. Try vectorized loads
-   and stores with safe tails, different thread layouts, warp reductions
-   and memory reuse. Keep the evaluator in control of launch and measurement.
+The [three-way H100 experiments](docs/feedback-search.md) showed no clear
+advantage from compiler feedback. A new vector template with input reuse
+beat the block baseline on all six seeded repeats. Seeded search tried that
+configuration first every time, so the result leaves the value of model
+guidance open.
 
 ## Hardware and reproducibility
 
@@ -49,7 +48,11 @@ compilation costs separate from steady-state kernel latency.
   RTX 4070 Super in [#19](https://github.com/lmontigny/kevolve/issues/19)
   when available. Start with the same FP32 1,024 × 4,096 case and source IDs.
   Compare rankings with [H100 and B200](docs/modal-h100-b200.md) and report
-  additional shapes separately. This check can run alongside compiler work.
+  additional shapes separately. Include the vector winner `16cbe20ee5a34b63`
+  and block baseline `3579dad74c53b3ed` in the comparison.
+- **Search controls.** Randomize the first configuration across seeds with
+  the same candidate order for all policies. Compare against conventional
+  tuning and isolate vectorization, input reuse and shuffle direction.
 - **Profiling.** Use hardware counters such as those from Nsight Compute
   to test specific hypotheses about memory traffic, occupancy and stalls.
   Confirm each improvement with the fixed timing protocol. Mock scores,
