@@ -159,7 +159,11 @@ name does not make the timings comparable. A closer external reference is
 [PyTorch RMSNorm](https://docs.pytorch.org/docs/stable/generated/torch.nn.RMSNorm.html)
 with explicit `eps=1e-5`, matching weights, dtype, device and shape. Match
 the correctness tolerance, buffer reuse, stream and timing boundaries too.
-Kevolve has no measured lead over a library or another search system.
+In the [matched CUDA graph study](rmsnorm-baselines.md), the grid winner
+had lower latency than compiled PyTorch 2.8.0 in four of six cases. B200
+had one PyTorch win and one near tie. The sweep used existing CUDA
+templates. Qwen proposal replay showed no clear advantage over seeded
+selection. A comparison with specialized libraries remains open.
 
 Use [KernelBench](https://github.com/ScalingIntelligence/KernelBench),
 [PTXBench](https://arxiv.org/abs/2608.17379),

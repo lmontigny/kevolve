@@ -75,6 +75,12 @@ verification-only and simulation results supply no hardware fitness score.
 The optional Modal runner invokes the same CUDA evaluator on a T4, H100 or B200.
 It is outside the Python package and requires explicit invocation.
 
+The separate [library comparison](docs/rmsnorm-baselines.md) uses CUDA
+graph replay to compare PyTorch and a pinned set of CUDA implementations
+on the same GPU. No generated source from previous experiments can run
+there. Historical search reports supply only candidate IDs for replay.
+These timings never enter direct-launch histories or the active population.
+
 ## Target command
 
 ```text

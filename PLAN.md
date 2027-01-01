@@ -12,7 +12,7 @@ can repeatedly beat a strong baseline under a fixed evaluation budget.
 | 2 | CUDA execution and verification | Complete | Compile with nvcc, check RMSNorm against a fixed CPU reference and rank correct kernels by CUDA-event time. |
 | 3 | LLM-generated kernel modifications | Complete | Compare model-guided and seeded search, then verify a model-written CUDA expression on H100. |
 | 4 | Compiler feedback | Complete | Compare seeded, timing-only and compiler-guided RMSNorm search under equal budgets on block and vector kernels. |
-| 5 | Hardware-aware optimization | In progress | Compare RMSNorm with PyTorch and conventional tuning, then profile why the fastest implementation changes with GPU and shape. |
+| 5 | Hardware-aware optimization | In progress | Profile RMSNorm memory traffic and reductions across GPU models and shapes. Isolate input reuse, vectorization and shuffle direction. |
 | 6 | Algorithmic exploration | Planned | Compare algorithms, fusion and Python kernel frontends against strong CUDA baselines under equal budgets. |
 | 7 | Autonomous kernel discovery | Planned | Give the agent a kernel, a target GPU and a budget. Have it choose what to try and produce a reproducible explanation of the result. |
 
@@ -45,6 +45,11 @@ winner changed with both shape and GPU. At 1,024 × 4,096 the vector source
 won on H100 and lost on B200. At 2,048 × 2,048 it won on both. At width
 4,095 it lost on both. Keep all three shapes as separate measurements.
 
+In the [CUDA graph study](docs/rmsnorm-baselines.md), a full CUDA sweep
+beat compiled PyTorch in four cases. B200 at 1,024 × 4,096 favored
+PyTorch and B200 at 2,048 × 2,048 was a near tie. Profile the first case
+alongside the H100 result for the same shape.
+
 ## Hardware and reproducibility
 
 Use RMSNorm until the comparison is repeatable. Pin toolchain and environment,
@@ -52,13 +57,14 @@ record the driver, hardware, precision, shapes and clock or power conditions,
 and export machine-readable results with reproduction commands. Keep JIT and
 compilation costs separate from steady-state kernel latency.
 
-- **External baselines.** Compare weighted FP32 RMSNorm with PyTorch eager
-  and compiled execution, then a matching specialized implementation.
-  Match precision, epsilon, shapes, buffer reuse and timing boundaries as
-  described in the [research comparison](docs/kernel-optimization-landscape.md#7-where-kevolve-stands).
-- **Search controls.** Compare seeded and Qwen selection with Kernel Tuner under
-  the same four-proposal budget. Measure the gap to an exhaustive sweep of
-  all 32 settings. Isolate vectorization, input reuse and shuffle direction.
+- **Controlled changes.** Compare one change at a time against the
+  [measured CUDA and PyTorch baselines](docs/rmsnorm-baselines.md).
+  Vary input reuse, vectorization and shuffle direction independently.
+  Include a matching specialized library where the FP32 contract allows.
+- **Search quality.** Compare fresh model choices with a feedback-driven
+  conventional optimizer under equal budgets. Track model and compilation
+  cost separately. The existing Kernel Tuner experiment uses random
+  sampling and replays historical model choices.
 - **Device transfer.** Repeat the [T4 sweep](docs/modal-t4.md) on a physical
   RTX 4070 Super in [#19](https://github.com/lmontigny/kevolve/issues/19)
   when available. Start with the same FP32 1,024 × 4,096 case and source IDs.
