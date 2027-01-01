@@ -83,7 +83,9 @@ def preflight() -> dict:
 @app.function(image=image, gpu=TARGETS["H100"][0], cpu=4, memory=8192,
               timeout=720, retries=0, max_containers=1, block_network=True,
               restrict_modal_access=True, single_use_containers=True)
-def experiment(three_way: bool = False, vectorized: bool = False) -> dict:
+def experiment(
+    three_way: bool = False, vectorized: bool = False, legacy_order: bool = False,
+) -> dict:
     sys.path.insert(0, "/work/src")
     from kevolve.comparison import compare
     from kevolve.ollama import OllamaSelector
@@ -93,20 +95,21 @@ def experiment(three_way: bool = False, vectorized: bool = False) -> dict:
         result["selector"] = metadata
         result["comparison"] = compare(
             Path("/work"), Path(tmp), result["architecture"], MODEL, OllamaSelector(MODEL),
-            three_way=three_way, vectorized=vectorized,
+            three_way=three_way, vectorized=vectorized, legacy_order=legacy_order,
         )
     return result
 
 
 @app.local_entrypoint()
 def main(prepare_only: bool = False, resume: str = "", three_way: bool = False,
-         vectorized: bool = False) -> None:
+         vectorized: bool = False, legacy_order: bool = False) -> None:
     if prepare_only and resume:
         raise ValueError("use either --prepare-only or --resume")
     if prepare_only:
         print(preflight.remote())
         return
-    call = modal.FunctionCall.from_id(resume) if resume else experiment.spawn(three_way, vectorized)
+    call = (modal.FunctionCall.from_id(resume) if resume
+            else experiment.spawn(three_way, vectorized, legacy_order))
     print(f"Retrieve this run with --resume {call.object_id}", flush=True)
     result = call.get()
     if result.get("selector", {}).get("digest") != DIGEST or "comparison" not in result:
@@ -124,6 +127,7 @@ def main(prepare_only: bool = False, resume: str = "", three_way: bool = False,
 
 def print_summary(comparison: dict) -> None:
     """Compare each fresh winner timing with its own baseline measurement."""
+    print("Proposal order:", comparison.get("proposal_order", "parent_distance"))
     groups = comparison["groups"] if "groups" in comparison else comparison["pairs"]
     for group in groups:
         for policy, trial in group["trials"].items():

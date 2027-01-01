@@ -100,11 +100,13 @@ uses one billable H100 with no automatic retries. The current worker limit
 is 720 seconds to accommodate the [three-way comparison](feedback-search.md).
 The original run had a 360-second limit.
 The [Modal runner](../scripts/modal_compare.py) checks the Ollama archive
-and model manifest digests before benchmarking.
+and model manifest digests before benchmarking. The replay flag restores
+the original parent-distance order. New runs default to
+[balanced proposal order](feedback-search.md#balanced-proposal-order).
 
 ```sh
 modal run -m scripts.modal_compare --prepare-only
-modal run --detach -m scripts.modal_compare
+modal run --detach -m scripts.modal_compare --legacy-order
 ```
 
 Save the printed function call ID. If the client disconnects, retrieve the

@@ -51,6 +51,12 @@ class ModalCompareTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(ValueError, "pinned"):
             self.runner["main"]()
 
+    def test_legacy_replay_flag_reaches_the_worker(self):
+        self.worker.spawn.side_effect = RuntimeError("offline")
+        with self.assertRaisesRegex(RuntimeError, "offline"):
+            self.runner["main"](three_way=True, vectorized=True, legacy_order=True)
+        self.worker.spawn.assert_called_once_with(True, True, True)
+
     def test_summary_uses_fresh_timings(self):
         trial = {"best_id": "test", "best_ms": 1, "baseline_repeat_ms": 2}
         pairs = [
@@ -89,6 +95,6 @@ class ModalCompareTests(unittest.TestCase):
         with (contextlib.redirect_stdout(io.StringIO()) as log,
               patch.object(Path, "mkdir"), patch.object(Path, "write_text")):
             self.runner["main"](three_way=True)
-        self.worker.spawn.assert_called_once_with(True, False)
+        self.worker.spawn.assert_called_once_with(True, False, False)
         for policy in policies:
             self.assertIn(f"{policy} confirmed median 3000.000 us", log.getvalue())
