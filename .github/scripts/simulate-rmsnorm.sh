@@ -38,12 +38,14 @@ run_checker() (
 )
 
 # A simulator must never produce CUDA event scores.
-timing_exit=0
-run_checker 0 --benchmark > "$work/timing-guard.log" 2>&1 || timing_exit=$?
-if [[ $timing_exit != 1 ]] || ! grep -Fxq "Refusing to time a simulated GPU" "$work/timing-guard.log"; then
-  cat "$work/timing-guard.log" >&2
-  exit 1
-fi
+for flag in --benchmark --benchmark-2048x2048 --benchmark-1024x4095; do
+  timing_exit=0
+  run_checker 0 "$flag" > "$work/timing-guard.log" 2>&1 || timing_exit=$?
+  if [[ $timing_exit != 1 ]] || ! grep -Fxq "Refusing to time a simulated GPU" "$work/timing-guard.log"; then
+    cat "$work/timing-guard.log" >&2
+    exit 1
+  fi
+done
 
 # Save ordinary compilation history separately from the simulator results.
 # The first proposal is the default block kernel. Test every allowed tuning.

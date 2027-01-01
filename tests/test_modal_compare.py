@@ -16,6 +16,7 @@ class ModalCompareTests(unittest.TestCase):
         modal.is_local.return_value = False
         modal.App.return_value.local_entrypoint.return_value = lambda fn: fn
         self.worker = modal.App.return_value.function.return_value.return_value
+        self.worker.with_options.return_value = self.worker
         script = Path(__file__).resolve().parents[1] / "scripts/modal_compare.py"
         with patch.dict(sys.modules, {"modal": modal}):
             self.runner = runpy.run_path(str(script))
@@ -55,7 +56,19 @@ class ModalCompareTests(unittest.TestCase):
         self.worker.spawn.side_effect = RuntimeError("offline")
         with self.assertRaisesRegex(RuntimeError, "offline"):
             self.runner["main"](three_way=True, vectorized=True, legacy_order=True)
-        self.worker.spawn.assert_called_once_with(True, True, True)
+        self.worker.spawn.assert_called_once_with(True, True, True, "H100")
+
+    def test_device_request_matches_worker_check(self):
+        for gpu, target in (("H100", "H100!"), ("B200", "B200")):
+            with self.subTest(gpu=gpu):
+                self.worker.spawn.side_effect = RuntimeError("offline")
+                with self.assertRaisesRegex(RuntimeError, "offline"):
+                    self.runner["main"](gpu=gpu.lower())
+                self.worker.with_options.assert_called_with(gpu=target)
+                self.worker.spawn.assert_called_with(False, False, False, gpu)
+        with self.assertRaisesRegex(ValueError, "gpu"):
+            self.runner["main"](gpu="H200")
+        self.assertEqual(self.worker.spawn.call_count, 2)
 
     def test_summary_uses_fresh_timings(self):
         trial = {"best_id": "test", "best_ms": 1, "baseline_repeat_ms": 2}
@@ -95,6 +108,6 @@ class ModalCompareTests(unittest.TestCase):
         with (contextlib.redirect_stdout(io.StringIO()) as log,
               patch.object(Path, "mkdir"), patch.object(Path, "write_text")):
             self.runner["main"](three_way=True)
-        self.worker.spawn.assert_called_once_with(True, False, False)
+        self.worker.spawn.assert_called_once_with(True, False, False, "H100")
         for policy in policies:
             self.assertIn(f"{policy} confirmed median 3000.000 us", log.getvalue())

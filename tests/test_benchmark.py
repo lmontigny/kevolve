@@ -40,6 +40,37 @@ class BenchmarkTests(unittest.TestCase):
             with self.subTest(output=output), self.assertRaises(ValueError):
                 parse_rmsnorm_timing(output, "sm_75")
 
+    def test_fixed_shape_must_match_the_trusted_request(self):
+        for shape in ((2048, 2048), (1024, 4095)):
+            with self.subTest(shape=shape):
+                rows, width = shape
+                runner = Mock(side_effect=[
+                    process(), process(), process(receipt(rows=rows, width=width)),
+                    process(), process(), process(receipt()),
+                ])
+                evaluator = CudaEvaluator(
+                    nvcc="nvcc", architecture="sm_75", benchmark_rmsnorm=True,
+                    benchmark_shape=shape, runner=runner, probe=lambda _: {"available": False},
+                )
+                self.assertEqual(evaluator.environment()["benchmark_shape"], list(shape))
+                candidate = Candidate.from_source("device code")
+                result = evaluator.evaluate(candidate)
+                self.assertEqual(result.score, 6)
+                self.assertEqual(runner.call_args.args[0][-1], f"--benchmark-{rows}x{width}")
+                mismatch = evaluator.evaluate(candidate)
+                self.assertIsNone(mismatch.score)
+                self.assertEqual(mismatch.status, EvaluationStatus.RUNTIME_ERROR)
+                self.assertEqual(mismatch.feedback["benchmark"], "error")
+
+    def test_only_fixed_timing_shapes_are_allowed(self):
+        with self.assertRaisesRegex(ValueError, "requires"):
+            CudaEvaluator(benchmark_shape=(2048, 2048))
+        for shape in ((1, 1), (1024, 4097), (2048.0, 2048)):
+            with self.subTest(shape=shape), self.assertRaisesRegex(ValueError, "shape"):
+                CudaEvaluator(benchmark_rmsnorm=True, benchmark_shape=shape)
+            with self.subTest(shape=shape), self.assertRaisesRegex(ValueError, "shape"):
+                parse_rmsnorm_timing(receipt(rows=shape[0], width=shape[1]), "sm_75", shape)
+
     def test_only_valid_measurements_create_scored_entries(self):
         for response, expected in [
             (process(receipt()), EvaluationStatus.SUCCESS),
