@@ -90,6 +90,15 @@ modal run -m scripts.modal_compare --prepare-only
 modal run --detach -m scripts.modal_compare
 ```
 
+### How does CUDA compare with PyTorch?
+
+The [library benchmark](docs/rmsnorm-baselines.md) measures weighted FP32
+RMSNorm against eager PyTorch and `torch.compile` on H100 and B200.
+It compares four-proposal choices with a full CUDA sweep on the same
+measurements. All paths use CUDA graph replay. Keep these numbers separate
+from direct launches. The dependencies are confined to the optional Modal
+image.
+
 ### Does compiler feedback help?
 
 The [three-way experiment](docs/feedback-search.md) compares seeded search,

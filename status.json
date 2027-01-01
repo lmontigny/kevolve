@@ -1,7 +1,7 @@
 {
   "version": 2,
   "updated": "2027-01-01",
-  "summary": "The vector RMSNorm kernel beat the block kernel on H100 and lost on B200 at 1,024 × 4,096. At 2,048 × 2,048 it won on both GPUs. At width 4,095 it lost on both.",
+  "summary": "In CUDA graph replay, the fastest screened RMSNorm kernel beat compiled PyTorch 2.8 in four of six FP32 cases. On B200, PyTorch won at 1,024 × 4,096 and the two were nearly tied at 2,048 × 2,048.",
   "completed": [
     "Deterministic mock evaluator, population selection and versioned experiment history.",
     "RMSNorm baseline and experimental MHA, GQA and MQA attention kernels.",
@@ -26,11 +26,13 @@
     "Compared the three policies with vectorized RMSNorm proposals on H100. All 90 search evaluations and 36 fresh measurements passed verification. The default vector kernel beat the block baseline on all six seeded repeats.",
     "Verified shared candidate ordering offline for both search spaces. Replayed 176 historical proposals and all 96 saved model prompts with the original ordering.",
     "Measured the original block and vector sources on three FP32 shapes on H100 and B200. All 72 fresh timings passed verification and all six no-op controls failed without a score.",
-    "Balanced search on H100 and B200 passed 180 evaluations and 72 fresh confirmations. All 18 B200 trials kept the starting block kernel. Neither GPU showed a clear model advantage."
+    "Balanced search on H100 and B200 passed 180 evaluations and 72 fresh confirmations. All 18 B200 trials kept the starting block kernel. Neither GPU showed a clear model advantage.",
+    "Compared 33 CUDA sources with eager and compiled PyTorch on H100 and B200. All 35 paths passed 12 fixtures on each device. Verified 198 screening and 168 fresh CUDA graph measurements.",
+    "Compared four-proposal seeded and Kernel Tuner random samples against the same full grid. Historical Qwen choices at 1,024 × 4,096 showed no clear advantage over seeded selection."
   ],
   "blockers": [
-    "Each shape comparison used six pairs on one worker per GPU. Clocks were unlocked. We have no matched external library baseline.",
-    "The balanced search covers six seeds at 1,024 × 4,096. Only the frozen block and vector sources were compared at the other two shapes.",
+    "Graph replay excludes dispatch and compilation. One worker per GPU, unlocked clocks and FP32 only. The CUDA grid selected the winners. Model choices were replayed on one shape.",
+    "The earlier direct-launch search covers six seeds at 1,024 × 4,096. Only the frozen pair was timed by direct launch at the other two shapes.",
     "The compiler comparison covers one four-accumulator sum. The two H100 timing ranges overlapped on each pass. The CPU replay adds no timing evidence.",
     "The paired H100 trial covered four seeds and one FP32 shape. The model chose among 32 configurations and could not rewrite the algorithm.",
     "Shuffle down and XOR traded first place across runs. Neither consistently won.",
@@ -55,6 +57,8 @@
     "CUDA events": "11 batches of 10",
     "RTX 4070 Super": "Pending",
     "Run environment": "Recorded (history v2)",
-    "Fixed RMSNorm pair": "6 pairs × 3 shapes × 2 GPUs"
+    "Fixed RMSNorm pair": "6 pairs × 3 shapes × 2 GPUs",
+    "PyTorch 2.8 vs CUDA": "3 shapes × 2 GPUs, graph replay",
+    "Tuning comparison": "32 vector settings and block start"
   }
 }
