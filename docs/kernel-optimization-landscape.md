@@ -1,6 +1,6 @@
 # GPU kernel optimization: state of the art and related work
 
-Reviewed: 2026-12-26 (based on the December 25 research discussion).
+Reviewed: 2027-01-01.
 
 ## 1. Purpose and scope
 
@@ -45,6 +45,9 @@ explicit objective. It does not remove the need for independent verification.
 | [KernelAgent / KernelFalcon (Meta/PyTorch)](https://pytorch.org/blog/kernelagent-hardware-guided-gpu-kernel-optimization-via-multi-agent-orchestration/) ([code](https://github.com/meta-pytorch/KernelAgent)) | Hardware-guided iterative Triton kernel generation and optimization, with separate validation and profiling roles. | Structure compiler errors and hardware measurements as feedback; keep correctness separate from search. |
 | [KernelEvolve (Meta)](https://arxiv.org/abs/2512.23236) | Graph-based agentic search over kernels for heterogeneous accelerators, with platform-specific knowledge and reusable optimization patterns. | Separate hardware knowledge from the search policy; compare how transformations transfer across devices. |
 | [CUDA Agent](https://arxiv.org/abs/2602.24286) | Agentic reinforcement learning for CUDA C++ generation using a verified execution environment. | Reward design, reliable evaluation, and the difference between runtime search and training a specialized model. |
+| [ForgeKernel](https://arxiv.org/abs/2611.04998) | Reuses hardware findings across runs and promotes validated kernels to references. The authors report matching or beating expert references on 25 of 29 configurations across 27 operators on Hopper and Blackwell. | Test whether previous discoveries help on unseen shapes and devices. |
+| [QiMeng-KernelAgent](https://arxiv.org/abs/2612.18369) | Represents decomposition, dataflow and pipelining in PlanDSL and uses performance analysis to revise the plan before CUDA generation. | Connect a measured bottleneck to a specific change in the algorithm. |
+| [Kernel Tuner](https://github.com/KernelTuner/kernel_tuner) | Conventional autotuning of parameterized kernels with multiple search algorithms and output verification. | Compare model guidance with a conventional optimizer over the same configurations and budget. |
 | [Kernel-Smith](https://arxiv.org/abs/2603.28342) | Evolutionary kernel generation combined with training on optimization trajectories. | Keep successful and failed parent-to-child transitions, not only final source. |
 | [AutoKernel (RightNow AI)](https://github.com/RightNow-AI/autokernel) | Profiles PyTorch workloads and uses an agent to optimize expensive GPU kernels with verification. | Selecting kernels by real workload impact; independently checking model-level improvement. |
 | [GEAK (AMD)](https://www.amd.com/en/developer/resources/technical-articles/2026/geak-v4.html) | Hardware-aware optimization of kernels and serving workloads using AMD-oriented backends. | Portability is an independent research dimension; assumptions specific to CUDA should stay inside the backend. |
@@ -108,7 +111,7 @@ baseline. For each row, it computes the mean of squared elements, takes the
 reciprocal square root with epsilon, then multiplies each element by the
 normalization factor and its weight.
 
-A useful optimization sequence to study (proposals, not measured results):
+The following source changes suggest different measurements.
 
 | Step | Change in source | What to inspect |
 | --- | --- | --- |
@@ -127,35 +130,36 @@ The goal is to explain **why** an optimization works or fails, not just to
 obtain a lower benchmark number. For a reduction, fewer instructions or more
 occupancy alone may not improve latency; actual measured performance decides.
 
-## 7. Recommended experiment: compiler-aware evolutionary feedback
+## 7. Where kevolve stands
 
-Start with CUDA C++ mutations. Treat PTX and SASS as feedback, not as the first
-mutation surface. PTX is a virtual ISA; SASS is the native machine code emitted
-by the NVIDIA toolchain. The two should not be conflated.
+Kevolve asks whether a small model can make better use of four CUDA proposals
+than a seeded selector. In the [original H100 experiment](feedback-search.md),
+the default vector implementation reduced median latency by about 6% against
+a tuned block implementation. Seeded search always tried it first. Adding
+compiler resource counts to Qwen's prompt showed no clear advantage.
 
-Once the fixed GPU evaluator works, run the same search on the same initial
-kernel and workload with matched budgets:
+The [fixed-source study](rmsnorm-transfer.md) found that the same vector
+kernel lost on B200 at the original shape. At 2,048 × 2,048 it won on both
+H100 and B200. These results concern a specific pair of implementations.
+In the separate balanced search, seeded selection had the lowest H100
+median repeat time. All three policies kept the starting kernel on B200.
 
-| Experiment | Feedback supplied to the mutation generator |
-| --- | --- |
-| A — timing-only | Correctness status and measured execution time |
-| B — compiler-aware | A plus compilation diagnostics, PTX excerpts, registers, spill and shared-memory data |
-| C — profiling-aware (optional follow-up) | B plus selected measured hardware counters or bottleneck information |
+Evaluating the search policy requires the same initial source, candidate
+order, trial budget and independent winner measurements. With 32
+configurations an exhaustive sweep can also show
+how much performance each policy leaves on the table. Model calls and
+compilation costs matter separately from steady-state kernel latency.
 
-Use the same model, prompt constraints, selection policy, and candidate budget.
-Log token usage, compilation time, failures, measured latency, and lineage;
-repeat searches with different seeds and evaluate the best candidates on held-out
-shapes. Compare against a manually optimized or relevant library baseline when
-available. Report negative results as well as improvements.
+### Which numbers can we compare?
 
-For each meaningful parent-to-child transition, retain:
-
-- Candidate source and source diff, together with the proposed optimization.
-- Compiler version, options, architecture and compiler output.
-- Relevant PTX and SASS differences (when available).
-- Numerical verification results and measured latency across test cases.
-- A brief hypothesis explaining the result, labeled as such unless profiling
-  or controlled experiments support it.
+Kevolve times weighted FP32 RMSNorm over the last dimension of a matrix.
+[KernelBench level 1 task 36](https://github.com/ScalingIntelligence/KernelBench/blob/main/KernelBench/level1/36_RMSNorm_.py)
+normalizes channels of a 4D tensor without affine weights. A shared operator
+name does not make the timings comparable. A closer external reference is
+[PyTorch RMSNorm](https://docs.pytorch.org/docs/stable/generated/torch.nn.RMSNorm.html)
+with explicit `eps=1e-5`, matching weights, dtype, device and shape. Match
+the correctness tolerance, buffer reuse, stream and timing boundaries too.
+Kevolve has no measured lead over a library or another search system.
 
 Use [KernelBench](https://github.com/ScalingIntelligence/KernelBench),
 [PTXBench](https://arxiv.org/abs/2608.17379),

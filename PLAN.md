@@ -12,7 +12,7 @@ can repeatedly beat a strong baseline under a fixed evaluation budget.
 | 2 | CUDA execution and verification | Complete | Compile with nvcc, check RMSNorm against a fixed CPU reference and rank correct kernels by CUDA-event time. |
 | 3 | LLM-generated kernel modifications | Complete | Compare model-guided and seeded search, then verify a model-written CUDA expression on H100. |
 | 4 | Compiler feedback | Complete | Compare seeded, timing-only and compiler-guided RMSNorm search under equal budgets on block and vector kernels. |
-| 5 | Hardware-aware optimization | In progress | Recheck the vector kernel across shapes and devices, control for proposal order and profile memory traffic and reductions. |
+| 5 | Hardware-aware optimization | In progress | Compare RMSNorm with PyTorch and conventional tuning, then profile why the fastest implementation changes with GPU and shape. |
 | 6 | Algorithmic exploration | Planned | Compare algorithms, fusion and Python kernel frontends against strong CUDA baselines under equal budgets. |
 | 7 | Autonomous kernel discovery | Planned | Give the agent a kernel, a target GPU and a budget. Have it choose what to try and produce a reproducible explanation of the result. |
 
@@ -35,7 +35,15 @@ The [three-way H100 experiments](docs/feedback-search.md) showed no clear
 advantage from compiler feedback. A new vector template with input reuse
 beat the block baseline on all six seeded repeats. Seeded search tried that
 configuration first every time, so the result leaves the value of model
-guidance open.
+guidance open. With [balanced proposal order](docs/rmsnorm-transfer.md),
+seeded search found faster vector kernels in five of six H100 trials.
+All three policies kept the block start on every B200 trial. Neither
+device showed a clear advantage for Qwen.
+
+The [fixed-source comparison](docs/rmsnorm-transfer.md) found that the
+winner changed with both shape and GPU. At 1,024 × 4,096 the vector source
+won on H100 and lost on B200. At 2,048 × 2,048 it won on both. At width
+4,095 it lost on both. Keep all three shapes as separate measurements.
 
 ## Hardware and reproducibility
 
@@ -44,16 +52,19 @@ record the driver, hardware, precision, shapes and clock or power conditions,
 and export machine-readable results with reproduction commands. Keep JIT and
 compilation costs separate from steady-state kernel latency.
 
+- **External baselines.** Compare weighted FP32 RMSNorm with PyTorch eager
+  and compiled execution, then a matching specialized implementation.
+  Match precision, epsilon, shapes, buffer reuse and timing boundaries as
+  described in the [research comparison](docs/kernel-optimization-landscape.md#7-where-kevolve-stands).
+- **Search controls.** Compare seeded and Qwen selection with Kernel Tuner under
+  the same four-proposal budget. Measure the gap to an exhaustive sweep of
+  all 32 settings. Isolate vectorization, input reuse and shuffle direction.
 - **Device transfer.** Repeat the [T4 sweep](docs/modal-t4.md) on a physical
   RTX 4070 Super in [#19](https://github.com/lmontigny/kevolve/issues/19)
   when available. Start with the same FP32 1,024 × 4,096 case and source IDs.
   Compare rankings with [H100 and B200](docs/modal-h100-b200.md) and report
   additional shapes separately. Include the vector winner `16cbe20ee5a34b63`
   and block baseline `3579dad74c53b3ed` in the comparison.
-- **Search controls.** [Balanced proposal order](docs/feedback-search.md#balanced-proposal-order)
-  is verified offline. Repeat the three-way study on hardware with the shared
-  order. Compare against conventional tuning and isolate vectorization,
-  input reuse and shuffle direction.
 - **Profiling.** Use hardware counters such as those from Nsight Compute
   to test specific hypotheses about memory traffic, occupancy and stalls.
   Confirm each improvement with the fixed timing protocol. Mock scores,

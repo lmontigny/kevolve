@@ -98,6 +98,12 @@ All start from the same parallel RMSNorm kernel. The second search space
 uses [vectorized CUDA](kernels/rmsnorm/variants/vector.cu) with tunable
 input reuse. Both spaces use the same fixed checker and CUDA-event protocol.
 
+The [H100 and B200 experiment](docs/rmsnorm-transfer.md) repeats the search
+with balanced proposal order and tests a fixed pair of kernels on three shapes.
+The [research comparison](docs/kernel-optimization-landscape.md#7-where-kevolve-stands)
+explains why the original H100 gain supports the vector implementation and
+what evidence would establish an advantage for the search policy.
+
 Try all 32 vector configurations locally with synthetic scores.
 
 ```sh

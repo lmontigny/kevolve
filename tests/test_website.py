@@ -142,6 +142,8 @@ class WebsiteTests(unittest.TestCase):
         self.assertIn("docs/modal-t4.md", page)
         self.assertIn("docs/modal-h100-b200.md", page)
         self.assertIn("docs/feedback-search.md", page)
+        self.assertIn("docs/rmsnorm-transfer.md", page)
+        self.assertIn("docs/kernel-optimization-landscape.md#7-where-kevolve-stands", page)
         self.assertIn("docs/rmsnorm-source-edits.md", page)
         self.assertIn("PLAN.md#python-kernel-dsls", page)
         self.assertIn("--gpu B200 --iterations 3", normalized)

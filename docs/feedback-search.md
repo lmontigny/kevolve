@@ -158,7 +158,8 @@ PY
 ```
 
 In seeds 0–5, the vector default ranks 27, 1, 9, 15, 24 and 11. These
-are list positions before selection. They provide no new latency evidence.
+are list positions before selection. See the [H100 and B200 results](rmsnorm-transfer.md)
+for the measured effects of running the balanced search.
 Version 3 comparison reports record the complete eligible source IDs in
 `candidate_order` for each seed. The separate `order` field records the
 execution order of the policies. Use the saved prompts and selected indices
@@ -167,7 +168,7 @@ to reconstruct each model's choices.
 ## Reproduce
 
 After configuring Modal, run the preflight on CPU. Each of the next two
-commands allocates one billable H100, with a 720-second worker timeout and
+commands allocates one billable H100, with a 900-second worker timeout and
 no automatic retries. Ollama runs on the worker CPU at temperature zero.
 The [runner](../scripts/modal_compare.py) checks the pinned model digest
 and that the model uses zero GPU memory. These commands retain the original
