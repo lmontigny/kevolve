@@ -1,4 +1,4 @@
-"""Recompile the recorded RMSNorm pair for H100 on a CPU-only Modal worker."""
+"""Recompile measured RMSNorm pairs on a CPU-only Modal worker."""
 
 import difflib
 import json
@@ -33,7 +33,7 @@ def sources(template: str) -> tuple[str, str]:
     return parent.source, edited
 
 
-def inspect_kernel(source: str, directory: Path) -> dict:
+def inspect_kernel(source: str, directory: Path, architecture: str = ARCH) -> dict:
     from kevolve.evaluator import CudaEvaluator
     from kevolve.models import Candidate
 
@@ -46,7 +46,7 @@ def inspect_kernel(source: str, directory: Path) -> dict:
             shutil.copyfile(Path(kwargs["cwd"]) / cubin.name, cubin)
         return result
 
-    evaluator = CudaEvaluator(architecture=ARCH, artifact_dir=directory, runner=run)
+    evaluator = CudaEvaluator(architecture=architecture, artifact_dir=directory, runner=run)
     result = evaluator.evaluate(Candidate.from_source(source))
     record = result.to_dict()
     record["source"] = source
@@ -72,9 +72,9 @@ def inspect_kernel(source: str, directory: Path) -> dict:
     return record
 
 
-def compare(attempts: list[dict]) -> dict:
+def compare(attempts: list[dict], ids: tuple[str, str] = IDS, architecture: str = ARCH) -> dict:
     """Return raw text diffs only when both artifacts belong to the recorded pair."""
-    if tuple(item["candidate_id"] for item in attempts) != IDS:
+    if tuple(item["candidate_id"] for item in attempts) != ids:
         raise ValueError("unexpected compiler comparison pair")
     for item in attempts:
         kernels = item["feedback"].get("resources", {}).get("kernels", {})
@@ -82,7 +82,7 @@ def compare(attempts: list[dict]) -> dict:
         if (item["status"] != "compiled" or item["score"] is not None
                 or ".entry rmsnorm_candidate(" not in item.get("ptx", "")
                 or "Function : rmsnorm_candidate" not in item.get("sass", "")
-                or usage.get("architecture") != ARCH or usage.get("registers") is None):
+                or usage.get("architecture") != architecture or usage.get("registers") is None):
             return {"complete": False}
     original, edited = attempts
     return {
@@ -90,7 +90,7 @@ def compare(attempts: list[dict]) -> dict:
         "diffs": {
             kind: "".join(difflib.unified_diff(
                 original[kind].splitlines(keepends=True), edited[kind].splitlines(keepends=True),
-                fromfile=f"{IDS[0]}.{kind}", tofile=f"{IDS[1]}.{kind}",
+                fromfile=f"{ids[0]}.{kind}", tofile=f"{ids[1]}.{kind}",
             ))
             for kind in ("ptx", "sass")
         },
@@ -99,23 +99,34 @@ def compare(attempts: list[dict]) -> dict:
 
 @app.function(image=image, timeout=180, retries=0, max_containers=1,
               block_network=True, restrict_modal_access=True, single_use_containers=True)
-def compile_pair() -> dict:
+def compile_pair(profile_controls: bool = False, architecture: str = ARCH) -> dict:
     sys.path.insert(0, "/work/src")
-    template = Path("/work/kernels/rmsnorm/variants/block.cu").read_text()
+    if profile_controls:
+        from kevolve.profiling import controls
+
+        code = controls(Path("/work"))
+        pair = code["block"], code["restrict"]
+        ids = ("3579dad74c53b3ed", "c1bdf73ee05c7a5f")
+    else:
+        pair = sources(Path("/work/kernels/rmsnorm/variants/block.cu").read_text())
+        ids = IDS
     nvcc = subprocess.check_output(["nvcc", "--version"], text=True).strip()
     attempts = []
-    for source in sources(template):
+    for source in pair:
         with tempfile.TemporaryDirectory() as tmp:
-            attempts.append(inspect_kernel(source, Path(tmp)))
+            attempts.append(inspect_kernel(source, Path(tmp), architecture))
     return {
-        "version": 1, "image": IMAGE, "architecture": ARCH, "nvcc": nvcc,
-        "attempts": attempts, **compare(attempts),
+        "version": 1, "image": IMAGE, "architecture": architecture, "nvcc": nvcc,
+        "attempts": attempts, **compare(attempts, ids, architecture),
     }
 
 
 @app.local_entrypoint()
-def main() -> None:
-    report = compile_pair.remote()
+def main(profile_controls: bool = False, gpu: str = "H100") -> None:
+    if gpu not in ("H100", "B200") or (gpu == "B200" and not profile_controls):
+        raise ValueError("use H100 or specify --profile-controls for B200")
+    report = (compile_pair.remote(True, "sm_100" if gpu == "B200" else "sm_90")
+              if profile_controls else compile_pair.remote())
     path = Path(".kevolve/modal") / f"compiler-{uuid.uuid4().hex}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")

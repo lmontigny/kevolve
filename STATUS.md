@@ -3,12 +3,13 @@
 
 [Project plan and next steps](PLAN.md) · [Issues and PRs](https://github.com/lmontigny/kevolve/issues/15)
 
-Updated 2027-01-01
+Updated 2027-01-02
 
-In CUDA graph replay, the fastest screened RMSNorm kernel beat compiled PyTorch 2.8 in four of six FP32 cases. On B200, PyTorch won at 1,024 × 4,096 and the two were nearly tied at 2,048 × 2,048.
+On B200 at 1,024 × 4,096, telling nvcc that the RMSNorm buffers do not overlap cut median latency from 6.629 to 5.853 µs. Compiled PyTorch still led at 5.739 µs.
 
 ## Blockers and limits
 
+- This result covers one FP32 shape and disjoint buffers. Nsight Compute could not load its counter library. The cause of the remaining gap is unresolved.
 - Graph replay excludes dispatch and compilation. One worker per GPU, unlocked clocks and FP32 only. The CUDA grid selected the winners. Model choices were replayed on one shape.
 - The earlier direct-launch search covers six seeds at 1,024 × 4,096. Only the frozen pair was timed by direct launch at the other two shapes.
 - The compiler comparison covers one four-accumulator sum. The two H100 timing ranges overlapped on each pass. The CPU replay adds no timing evidence.
@@ -44,6 +45,8 @@ In CUDA graph replay, the fastest screened RMSNorm kernel beat compiled PyTorch 
 - Balanced search on H100 and B200 passed 180 evaluations and 72 fresh confirmations. All 18 B200 trials kept the starting block kernel. Neither GPU showed a clear model advantage.
 - Compared 33 CUDA sources with eager and compiled PyTorch on H100 and B200. All 35 paths passed 12 fixtures on each device. Verified 198 screening and 168 fresh CUDA graph measurements.
 - Compared four-proposal seeded and Kernel Tuner random samples against the same full grid. Historical Qwen choices at 1,024 × 4,096 showed no clear advantage over seeded selection.
+- Compared ten implementations in six unprofiled passes per GPU on H100 and B200. The 256-thread restricted block kernel beat the original in all 12 paired passes. Switching to 512 threads slowed both CUDA variants.
+- Compiler replay showed read-only global loads with __restrict__ on both targets. Register counts and spill usage were unchanged within each pair.
 
 ## Validation
 
@@ -68,5 +71,7 @@ In CUDA graph replay, the fastest screened RMSNorm kernel beat compiled PyTorch 
 - **Fixed RMSNorm pair** — 6 pairs × 3 shapes × 2 GPUs
 - **PyTorch 2.8 vs CUDA** — 3 shapes × 2 GPUs, graph replay
 - **Tuning comparison** — 32 vector settings and block start
+- **RMSNorm profiling** — 120 event measurements, 19/20 launch traces
+- **Nsight Compute** — Counters unavailable on both workers
 
 [Latest CI on main](https://github.com/lmontigny/kevolve/actions/workflows/ci.yml?query=branch%3Amain) · [GPU smoke check](kernels/rmsnorm/harness/README.md)

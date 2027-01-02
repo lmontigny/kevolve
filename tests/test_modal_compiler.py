@@ -82,6 +82,17 @@ class CompilerReplayTests(unittest.TestCase):
         self.assertEqual(result["sass"], "sass text")
         self.assertIsNone(result["score"])
 
+    def test_profile_replay_selects_the_requested_architecture(self) -> None:
+        worker = self.script["compile_pair"].remote
+        with self.assertRaises(ValueError):
+            self.script["main"](gpu="B200")
+        worker.assert_not_called()
+        worker.side_effect = RuntimeError("offline")
+        for gpu, architecture in (("H100", "sm_90"), ("B200", "sm_100")):
+            with self.assertRaisesRegex(RuntimeError, "offline"):
+                self.script["main"](profile_controls=True, gpu=gpu)
+            worker.assert_called_with(True, architecture)
+
     def test_compile_failures_are_saved_before_error(self) -> None:
         attempts = []
         with patch("shutil.which", return_value=None):

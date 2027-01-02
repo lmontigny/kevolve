@@ -62,6 +62,10 @@ simulate_candidate() {
   local history=$1 index=$2 label=$3
   local source="$out/$label.cu"
   jq -j --argjson i "$index" '.attempts[$i].candidate.source' "$history" > "$source"
+  simulate_source "$source" "$label"
+}
+simulate_source() {
+  local source=$1 label=$2
   echo "Simulated $VGPU_GPU / $arch ${flags[*]} $label"
   nvcc --std=c++17 -arch="$arch" "${flags[@]}" "$source" -o "$work/candidate.cubin"
   run_checker 2>&1 | tee "$out/$label.log"
@@ -81,6 +85,20 @@ jq -e '
 ' "$out/vector.json"
 for index in {0..31}; do
   simulate_candidate "$out/vector.json" "$index" "vector-$index"
+done
+
+# Exercise the new profiling controls on both the 4096 case and the fallback.
+PYTHONPATH=src python3 - "$out" <<'PYTHON'
+from pathlib import Path
+import sys
+from kevolve.profiling import controls
+
+variants = controls(Path("."))
+for name in ("restrict", "fixed", "fixed_restrict"):
+    (Path(sys.argv[1]) / f"{name}.cu").write_text(variants[name])
+PYTHON
+for name in restrict fixed fixed_restrict; do
+  simulate_source "$out/$name.cu" "$name"
 done
 
 # cuModuleLoad detects the format from the bytes. Keep the checker's single

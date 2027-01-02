@@ -144,6 +144,7 @@ class WebsiteTests(unittest.TestCase):
         self.assertIn("docs/feedback-search.md", page)
         self.assertIn("docs/rmsnorm-transfer.md", page)
         self.assertIn("docs/rmsnorm-baselines.md", page)
+        self.assertIn("docs/rmsnorm-profile.md", page)
         self.assertIn("docs/kernel-optimization-landscape.md#7-where-kevolve-stands", page)
         self.assertIn("docs/rmsnorm-source-edits.md", page)
         self.assertIn("PLAN.md#python-kernel-dsls", page)

@@ -12,7 +12,7 @@ can repeatedly beat a strong baseline under a fixed evaluation budget.
 | 2 | CUDA execution and verification | Complete | Compile with nvcc, check RMSNorm against a fixed CPU reference and rank correct kernels by CUDA-event time. |
 | 3 | LLM-generated kernel modifications | Complete | Compare model-guided and seeded search, then verify a model-written CUDA expression on H100. |
 | 4 | Compiler feedback | Complete | Compare seeded, timing-only and compiler-guided RMSNorm search under equal budgets on block and vector kernels. |
-| 5 | Hardware-aware optimization | In progress | Profile RMSNorm memory traffic and reductions across GPU models and shapes. Isolate input reuse, vectorization and shuffle direction. |
+| 5 | Hardware-aware optimization | In progress | Test the non-aliasing CUDA variant across all three RMSNorm shapes on H100 and B200 before adding it to search. |
 | 6 | Algorithmic exploration | Planned | Compare algorithms, fusion and Python kernel frontends against strong CUDA baselines under equal budgets. |
 | 7 | Autonomous kernel discovery | Planned | Give the agent a kernel, a target GPU and a budget. Have it choose what to try and produce a reproducible explanation of the result. |
 
@@ -47,8 +47,9 @@ won on H100 and lost on B200. At 2,048 × 2,048 it won on both. At width
 
 In the [CUDA graph study](docs/rmsnorm-baselines.md), a full CUDA sweep
 beat compiled PyTorch in four cases. B200 at 1,024 × 4,096 favored
-PyTorch and B200 at 2,048 × 2,048 was a near tie. Profile the first case
-alongside the H100 result for the same shape.
+PyTorch and B200 at 2,048 × 2,048 was a near tie. The [profiling study](docs/rmsnorm-profile.md)
+narrowed the B200 gap with `__restrict__` on separate input, weight and
+output buffers. Matching PyTorch's thread count slowed the CUDA kernel.
 
 ## Hardware and reproducibility
 
@@ -57,10 +58,13 @@ record the driver, hardware, precision, shapes and clock or power conditions,
 and export machine-readable results with reproduction commands. Keep JIT and
 compilation costs separate from steady-state kernel latency.
 
-- **Controlled changes.** Compare one change at a time against the
-  [measured CUDA and PyTorch baselines](docs/rmsnorm-baselines.md).
-  Vary input reuse, vectorization and shuffle direction independently.
-  Include a matching specialized library where the FP32 contract allows.
+- **Validate the pointer contract.** Compare block and restricted sources
+  at 1,024 × 4,096, 2,048 × 2,048 and 1,024 × 4,095 on both devices.
+  Require separate input, weight and output buffers. Preserve the existing
+  baseline and compare direct launches separately from CUDA graphs.
+- **Controlled changes.** Investigate the remaining B200 gap by isolating
+  cache hints and reduction strategy. Compare a specialized library where
+  the FP32 contract allows.
 - **Search quality.** Compare fresh model choices with a feedback-driven
   conventional optimizer under equal budgets. Track model and compilation
   cost separately. The existing Kernel Tuner experiment uses random
@@ -71,8 +75,8 @@ compilation costs separate from steady-state kernel latency.
   Compare rankings with [H100 and B200](docs/modal-h100-b200.md) and report
   additional shapes separately. Include the vector winner `16cbe20ee5a34b63`
   and block baseline `3579dad74c53b3ed` in the comparison.
-- **Profiling.** Use hardware counters such as those from Nsight Compute
-  to test specific hypotheses about memory traffic, occupancy and stalls.
+- **Profiling.** Repeat the counter collection on a host with Nsight Compute
+  access to test hypotheses about memory traffic, occupancy and stalls.
   Confirm each improvement with the fixed timing protocol. Mock scores,
   [simulation](docs/gpu-simulators.md) and compiler metrics never count as
   hardware measurements.

@@ -81,6 +81,12 @@ on the same GPU. No generated source from previous experiments can run
 there. Historical search reports supply only candidate IDs for replay.
 These timings never enter direct-launch histories or the active population.
 
+The [profiling study](docs/rmsnorm-profile.md) adds trusted, named launch
+controls for that experiment only. Two 16-warp controls use 512 threads.
+The CLI checker and ordinary library study retain 256 threads. Timings
+come from unprofiled graph replay. Activity traces and optional hardware
+counters have independent availability flags and supply no fitness score.
+
 ## Target command
 
 ```text
