@@ -1,7 +1,7 @@
 {
   "version": 2,
-  "updated": "2027-01-01",
-  "summary": "In CUDA graph replay, the fastest screened RMSNorm kernel beat compiled PyTorch 2.8 in four of six FP32 cases. On B200, PyTorch won at 1,024 × 4,096 and the two were nearly tied at 2,048 × 2,048.",
+  "updated": "2027-01-02",
+  "summary": "On B200 at 1,024 × 4,096, telling nvcc that the RMSNorm buffers do not overlap cut median latency from 6.629 to 5.853 µs. Compiled PyTorch still led at 5.739 µs.",
   "completed": [
     "Deterministic mock evaluator, population selection and versioned experiment history.",
     "RMSNorm baseline and experimental MHA, GQA and MQA attention kernels.",
@@ -28,9 +28,12 @@
     "Measured the original block and vector sources on three FP32 shapes on H100 and B200. All 72 fresh timings passed verification and all six no-op controls failed without a score.",
     "Balanced search on H100 and B200 passed 180 evaluations and 72 fresh confirmations. All 18 B200 trials kept the starting block kernel. Neither GPU showed a clear model advantage.",
     "Compared 33 CUDA sources with eager and compiled PyTorch on H100 and B200. All 35 paths passed 12 fixtures on each device. Verified 198 screening and 168 fresh CUDA graph measurements.",
-    "Compared four-proposal seeded and Kernel Tuner random samples against the same full grid. Historical Qwen choices at 1,024 × 4,096 showed no clear advantage over seeded selection."
+    "Compared four-proposal seeded and Kernel Tuner random samples against the same full grid. Historical Qwen choices at 1,024 × 4,096 showed no clear advantage over seeded selection.",
+    "Compared ten implementations in six unprofiled passes per GPU on H100 and B200. The 256-thread restricted block kernel beat the original in all 12 paired passes. Switching to 512 threads slowed both CUDA variants.",
+    "Compiler replay showed read-only global loads with __restrict__ on both targets. Register counts and spill usage were unchanged within each pair."
   ],
   "blockers": [
+    "This result covers one FP32 shape and disjoint buffers. Nsight Compute could not load its counter library. The cause of the remaining gap is unresolved.",
     "Graph replay excludes dispatch and compilation. One worker per GPU, unlocked clocks and FP32 only. The CUDA grid selected the winners. Model choices were replayed on one shape.",
     "The earlier direct-launch search covers six seeds at 1,024 × 4,096. Only the frozen pair was timed by direct launch at the other two shapes.",
     "The compiler comparison covers one four-accumulator sum. The two H100 timing ranges overlapped on each pass. The CPU replay adds no timing evidence.",
@@ -59,6 +62,8 @@
     "Run environment": "Recorded (history v2)",
     "Fixed RMSNorm pair": "6 pairs × 3 shapes × 2 GPUs",
     "PyTorch 2.8 vs CUDA": "3 shapes × 2 GPUs, graph replay",
-    "Tuning comparison": "32 vector settings and block start"
+    "Tuning comparison": "32 vector settings and block start",
+    "RMSNorm profiling": "120 event measurements, 19/20 launch traces",
+    "Nsight Compute": "Counters unavailable on both workers"
   }
 }

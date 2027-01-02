@@ -55,7 +55,7 @@ def check(output: torch.Tensor, expected: torch.Tensor) -> None:
 
 def bind(
     kernel: cp.RawKernel, x: torch.Tensor, weight: torch.Tensor, eps: float,
-    stream: torch.cuda.Stream,
+    stream: torch.cuda.Stream, *, threads: int = 256,
 ) -> Callable[[], torch.Tensor]:
     output = torch.full_like(x, float("nan"))
     rows, width = x.shape
@@ -65,7 +65,7 @@ def bind(
                 np.int32(rows), np.int32(width), np.float32(eps))
 
     def launch():
-        kernel((rows,), (256,), args, stream=external)
+        kernel((rows,), (threads,), args, stream=external)
         return output
 
     return launch
@@ -117,6 +117,55 @@ def time_graph(
             "median_ms": median(samples)}
 
 
+def prepare(
+    report: dict, root: Path, tmp: Path, stream: torch.cuda.Stream, sources_by_id: dict[str, str],
+    *, wide_controls: tuple[str, ...] = (),
+) -> Iterator[tuple[list[int], dict[str, Callable], torch.Tensor]]:
+    """Build reviewed sources and verify all operations before yielding timed inputs."""
+    kernels = {}
+    for key, source in sources_by_id.items():
+        report["stage"] = f"compile {key}"
+        path = tmp / f"{key}.cu"
+        path.write_text(source)
+        cubin = path.with_suffix(".cubin")
+        build = subprocess.run(
+            ["nvcc", "--std=c++17", "-arch=" + report["architecture"], "--cubin",
+             "--resource-usage", str(path), "-o", str(cubin)], capture_output=True, text=True,
+        )
+        report["builds"][key] = {"returncode": build.returncode, "log": build.stderr}
+        build.check_returncode()
+        kernels[key] = cp.RawModule(path=str(cubin)).get_function("rmsnorm_candidate")
+
+    def rmsnorm(x, weight, eps):
+        return torch.nn.functional.rms_norm(x, (x.shape[1],), weight, eps)
+
+    for index, (x, weight, eps, expected) in enumerate(fixtures(root, tmp)):
+        shape = list(x.shape)
+        report["stage"] = f"verify {shape}"
+        if index == 0:
+            try:
+                check(torch.full_like(x, float("nan")), expected)
+            except AssertionError:
+                report["nan_control_rejected"] = True
+            else:
+                raise RuntimeError("unwritten output passed")
+        torch.compiler.reset()
+        compiled = torch.compile(rmsnorm, fullgraph=True, dynamic=False)
+        # Only the trusted profiling study requests the explicit 512-thread controls.
+        operations = {
+            key: bind(kernel, x, weight, eps, stream, threads=512 if key in wide_controls else 256)
+            for key, kernel in kernels.items()
+        }
+        operations["eager"] = lambda: rmsnorm(x, weight, eps)
+        operations["compiled"] = lambda: compiled(x, weight, eps)
+        for key, operation in operations.items():
+            report["stage"] = f"verify {shape} {key}"
+            check(operation(), expected)
+        report["verified"].append(shape)
+        if index >= 9:
+            yield shape, operations, expected
+
+
 def run(report: dict, historical: dict) -> None:
     root = Path("/work")
     sources_by_id = sources(root)
@@ -129,49 +178,11 @@ def run(report: dict, historical: dict) -> None:
     stream = torch.cuda.Stream()
     with tempfile.TemporaryDirectory() as folder, torch.no_grad(), torch.cuda.stream(stream):
         tmp = Path(folder)
-        kernels = {}
-        for key, source in sources_by_id.items():
-            report["stage"] = f"compile {key}"
-            path = tmp / f"{key}.cu"
-            path.write_text(source)
-            cubin = path.with_suffix(".cubin")
-            build = subprocess.run(
-                ["nvcc", "--std=c++17", "-arch=" + report["architecture"], "--cubin",
-                 "--resource-usage", str(path), "-o", str(cubin)], capture_output=True, text=True,
-            )
-            report["builds"][key] = {"returncode": build.returncode, "log": build.stderr}
-            build.check_returncode()
-            kernels[key] = cp.RawModule(path=str(cubin)).get_function("rmsnorm_candidate")
-
-        def rmsnorm(x, weight, eps):
-            return torch.nn.functional.rms_norm(x, (x.shape[1],), weight, eps)
-
-        for index, (x, weight, eps, expected) in enumerate(fixtures(root, tmp)):
-            shape = list(x.shape)
-            report["stage"] = f"verify {shape}"
-            if index == 0:
-                try:
-                    check(torch.full_like(x, float("nan")), expected)
-                except AssertionError:
-                    report["nan_control_rejected"] = True
-                else:
-                    raise RuntimeError("unwritten output passed")
-            torch.compiler.reset()
-            compiled = torch.compile(rmsnorm, fullgraph=True, dynamic=False)
-            operations = {key: bind(kernel, x, weight, eps, stream)
-                          for key, kernel in kernels.items()}
-            operations["eager"] = lambda: rmsnorm(x, weight, eps)
-            operations["compiled"] = lambda: compiled(x, weight, eps)
-            for key, operation in operations.items():
-                report["stage"] = f"verify {shape} {key}"
-                check(operation(), expected)
-            report["verified"].append(shape)
-            if index < 9:
-                continue
-
+        cases = prepare(report, root, tmp, stream, sources_by_id)
+        for index, (shape, operations, expected) in enumerate(cases, start=9):
             case = {"shape": shape, "screen": {}, "repeats": [], "complete": False}
             report["cases"].append(case)
-            order = list(kernels)
+            order = list(sources_by_id)
             random.Random(index).shuffle(order)
             graphs = {}
             for key in order:
@@ -181,7 +192,7 @@ def run(report: dict, historical: dict) -> None:
             eligible = policies if index == 9 else {
                 p: policies[p] for p in ("seeded", "kernel_tuner")
             }
-            scores = {key: case["screen"][key]["median_ms"] for key in kernels}
+            scores = {key: case["screen"][key]["median_ms"] for key in sources_by_id}
             winners = case["winners"] = select(scores, eligible)
             finalists = sorted({BLOCK_ID, VECTOR_ID, "eager", "compiled"}.union(*winners.values()))
             for key in ("eager", "compiled"):

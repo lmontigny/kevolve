@@ -99,6 +99,12 @@ measurements. All paths use CUDA graph replay. Keep these numbers separate
 from direct launches. The dependencies are confined to the optional Modal
 image.
 
+The [B200 and H100 profiling study](docs/rmsnorm-profile.md) compares
+pointer aliasing, block size, width specialization and vector reuse.
+On B200 at 1,024 × 4,096, adding `__restrict__` to the block kernel
+reduced median latency from 6.629 to 5.853 µs. Compiled PyTorch reached
+5.739 µs. This comparison assumes disjoint buffers.
+
 ### Does compiler feedback help?
 
 The [three-way experiment](docs/feedback-search.md) compares seeded search,

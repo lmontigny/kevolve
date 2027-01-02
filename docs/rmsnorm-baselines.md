@@ -5,6 +5,9 @@ and on B200 at width 4,095.** At 1,024 × 4,096 on B200, compiled PyTorch
 was faster. At 2,048 × 2,048 on B200 the repeat ranges overlap and the
 medians differ by less than 0.2%. Treat that case as a tie.
 
+The [profiling follow-up](rmsnorm-profile.md) investigates the 4,096-wide
+B200 result with controlled CUDA changes and compiler evidence.
+
 ## Median microseconds per operation
 
 These are CUDA graph replay times on 2027-01-01. Lower is better. The

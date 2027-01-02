@@ -12,7 +12,7 @@ from scripts.modal_rmsnorm import IMAGE, TARGETS, gpu_environment, with_sources
 
 
 app = modal.App("kevolve-baselines")
-image = with_sources(
+runtime = (
     modal.Image.from_registry(IMAGE, add_python="3.12")
     .pip_install("torch==2.8.0", index_url="https://download.pytorch.org/whl/cu128")
     .pip_install("cupy-cuda12x==13.6.0", "kernel-tuner==1.6.1", "numpy==2.2.6")
@@ -20,9 +20,15 @@ image = with_sources(
 )
 
 
-if modal.is_local():
-    for name in ("rmsnorm_library.py", "rmsnorm_fixtures.cpp"):
-        image = image.add_local_file(Path(__file__).with_name(name), remote_path="/work/" + name)
+def with_library(image: modal.Image) -> modal.Image:
+    image = with_sources(image)
+    if modal.is_local():
+        for name in ("rmsnorm_library.py", "rmsnorm_fixtures.cpp"):
+            image = image.add_local_file(Path(__file__).with_name(name), remote_path="/work/" + name)
+    return image
+
+
+image = with_library(runtime)
 
 
 def dependencies() -> dict:
